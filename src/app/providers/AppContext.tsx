@@ -1,5 +1,24 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from './AuthContext';
+import {
+  orderApi,
+  mapBackendOrderToSession,
+  roomsApi,
+  mapBackendRoomToRoom,
+  clientApi,
+  mapBackendClient,
+  productsApi,
+  mapBackendProduct,
+  cashierApi,
+  mapBackendExpense,
+  staffApi,
+  mapBackendStaffMember,
+  mapBackendStaffShift,
+  settingsApi,
+  mapBackendTariffs,
+  mapBackendActionLog,
+} from '@/shared/api';
 import {
   initialTariffs,
   getFreshRooms,
@@ -55,6 +74,9 @@ const saveLocal = <T,>(key: string, value: T) => {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const [isOrdersLoading, setIsOrdersLoading] = useState<boolean>(false);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
 
   // Settings
   const [lang, setLang] = useState<LangType>(() => loadLocal('lang', 'uz'));
@@ -108,7 +130,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Core Data States with persistence
-  const [tariffs, setTariffs] = useState<Tariffs>(() => loadLocal('tariffs', initialTariffs));
+  const [tariffs, setTariffsState] = useState<Tariffs>(() => loadLocal('tariffs', initialTariffs));
+  const setTariffs: React.Dispatch<React.SetStateAction<Tariffs>> = (value) => {
+    setTariffsState((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      if (isAuthenticated) {
+        settingsApi.updateTariffs(next).catch((e) => console.warn('Tariff sync failed:', e));
+      }
+      return next;
+    });
+  };
   const [rooms, setRooms] = useState<Room[]>(() => {
     const loaded = loadLocal<Room[]>('rooms', []);
     if (loaded && loaded.length === 2 && loaded.every((r) => r.id === 'r1' || r.id === 'r2')) {
@@ -325,6 +356,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       action: actionText,
     };
     setActionLogs((prev) => [newLog, ...prev]);
+    if (isAuthenticated) {
+      settingsApi.createLog(actionText, authorName).catch(() => {});
+    }
+  };
+
+  const addProduct = async (prodData: Omit<Product, 'id'>) => {
+    const tempProd: Product = { ...prodData, id: 'p_' + Date.now() };
+    setProducts((prev) => [tempProd, ...prev]);
+    if (isAuthenticated) {
+      try {
+        const res = await productsApi.create(prodData);
+        if (res?.data) {
+          const saved = mapBackendProduct(res.data);
+          setProducts((prev) => [saved, ...prev.filter((p) => p.id !== tempProd.id)]);
+        }
+      } catch (err) {
+        console.warn('Product create API error:', err);
+      }
+    }
+    soundManager.playSuccess();
+    addLog(`Yangi mahsulot omborga qo'shildi: ${prodData.name} (${prodData.stock} ta, narxi: ${prodData.price.toLocaleString()} UZS)`);
+  };
+
+  const updateProductStock = async (prodId: string, delta: number) => {
+    const target = products.find((p) => p.id === prodId);
+    const nextStock = Math.max(0, (target?.stock || 0) + delta);
+    setProducts((prev) =>
+      prev.map((p) => (p.id === prodId ? { ...p, stock: Math.max(0, p.stock + delta) } : p))
+    );
+    if (isAuthenticated && /^\d+$/.test(prodId)) {
+      try {
+        await productsApi.update(prodId, { stock: nextStock });
+      } catch (err) {
+        console.warn('Product stock update API error:', err);
+      }
+    }
   };
 
   const findClientByPhone = (rawPhone: string): Client | undefined => {
@@ -362,9 +429,81 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const addSession = (sessionData: Partial<Session> & { clientName: string; phone: string }): Session => {
-    const newId = 's_' + Date.now();
+  const buildBookingIso = (bookingDate?: string | null, bookingTime?: string | null): string => {
+    const now = new Date();
+    const target = new Date(now);
+    if (bookingDate === 'Ertaga') {
+      target.setDate(target.getDate() + 1);
+    } else if (bookingDate && /^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) {
+      const [y, m, d] = bookingDate.split('-').map(Number);
+      target.setFullYear(y, m - 1, d);
+    }
+    if (bookingTime && /^\d{1,2}:\d{2}$/.test(bookingTime)) {
+      const [h, min] = bookingTime.split(':').map(Number);
+      target.setHours(h, min, 0, 0);
+    }
+    return target.toISOString();
+  };
+
+  const addSession = async (
+    sessionData: Partial<Session> & { clientName: string; phone: string }
+  ): Promise<Session | void> => {
     const duration = sessionData.durationHours || 1;
+
+    if (isAuthenticated) {
+      const numericRoomId = parseInt(String(sessionData.roomId || '1').replace(/\D/g, ''), 10) || 1;
+      const backendPaymentStatus: 'full_paid' | 'partial_paid' | 'not_paid' =
+        sessionData.paymentStatus === 'full'
+          ? 'full_paid'
+          : sessionData.paymentStatus === 'deposit'
+          ? 'partial_paid'
+          : 'not_paid';
+      const backendPaymentMethod: 'cash' | 'card' =
+        sessionData.paymentMethod === 'card' || sessionData.paymentMethod === 'qr'
+          ? 'card'
+          : 'cash';
+      const paidAmount =
+        sessionData.paymentStatus === 'full'
+          ? Number(sessionData.totalAmount) || 0
+          : sessionData.paymentStatus === 'deposit'
+          ? Number(sessionData.depositAmount) || 0
+          : 0;
+
+      await orderApi.register({
+        phone_number: sessionData.phone.replace(/\s+/g, '').trim().slice(0, 20),
+        client_name: sessionData.clientName.trim().slice(0, 150),
+        room_id: numericRoomId,
+        person_count: Math.max(1, Math.round(Number(sessionData.guestsCount) || 1)),
+        type: sessionData.type === 'booking' ? 'booking' : 'instant',
+        duration_hours: Number(duration) || 1.5,
+        booking_datetime:
+          sessionData.type === 'booking'
+            ? buildBookingIso(sessionData.bookingDate, sessionData.bookingTime)
+            : null,
+        is_exclusive: Boolean(sessionData.isExclusive),
+        is_vip: Boolean(sessionData.isVip),
+        custom_price:
+          sessionData.customPrice !== undefined && sessionData.customPrice !== null
+            ? Number(sessionData.customPrice)
+            : null,
+        discount: Math.max(0, Math.round(Number(sessionData.discount) || 0)),
+        payment_status: backendPaymentStatus,
+        payment_method: backendPaymentMethod,
+        paid_amount: paidAmount,
+        description: sessionData.notes || '',
+      });
+
+      await Promise.all([refreshOrders(), refreshRooms()]);
+      soundManager.playSuccess();
+      addLog(
+        sessionData.type === 'booking'
+          ? `Oldindan bron qilindi: ${sessionData.roomName} (${sessionData.clientName}, kelish: ${sessionData.bookingDate} ${sessionData.bookingTime})`
+          : `Yangi seans boshlandi: ${sessionData.roomName} (${sessionData.clientName}, ${duration} soat, ${sessionData.totalAmount?.toLocaleString()} so'm)`
+      );
+      return;
+    }
+
+    const newId = 's_' + Date.now();
     const startTime = sessionData.startTime || new Date().toISOString();
     const endTime = sessionData.endTime || new Date(new Date(startTime).getTime() + duration * 3600000).toISOString();
 
@@ -429,7 +568,133 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return newSession;
   };
 
-  const extendSessionTime = (sessionId: string, extraMinutes: number) => {
+  const refreshRooms = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const res: any = await roomsApi.getList();
+      const rawData = res?.data ?? res;
+      const list = Array.isArray(rawData)
+        ? rawData
+        : Array.isArray(rawData?.results)
+        ? rawData.results
+        : [];
+
+      if (list.length === 0) {
+        setRooms([]);
+        return;
+      }
+
+      const detailResults = await Promise.allSettled(
+        list.map((r: any) => roomsApi.getDetail(r.id))
+      );
+
+      const mappedRooms = list
+        .map((item: any, idx: number) => {
+          const detailResult = detailResults[idx];
+          const detail =
+            detailResult.status === 'fulfilled'
+              ? (detailResult.value as any)?.data ?? detailResult.value
+              : null;
+          return mapBackendRoomToRoom(item, detail);
+        })
+        .filter((r: Room) => r.isActive !== false);
+
+      setRooms(mappedRooms);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Xonalar ro'yxatini yuklashda xatolik";
+      console.error('Rooms list fetch error:', err);
+      setOrdersError((prev) => prev || `Saunalar yuklanmadi: ${msg}`);
+    }
+  }, [isAuthenticated]);
+
+  const refreshOrders = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setIsOrdersLoading(true);
+    setOrdersError(null);
+    try {
+      const res: any = await orderApi.getList();
+      const rawData = res?.data ?? res;
+      const rawList = Array.isArray(rawData)
+        ? rawData
+        : Array.isArray(rawData?.results)
+        ? rawData.results
+        : [];
+      const mapped = rawList
+        .filter((item: any) => (item.status || '').toLowerCase() !== 'cancelled')
+        .map(mapBackendOrderToSession);
+      setSessions(mapped);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Buyurtmalar ro'yxatini yuklashda xatolik";
+      setOrdersError(msg);
+    } finally {
+      setIsOrdersLoading(false);
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    refreshRooms();
+    refreshOrders();
+
+    // Load CRM, Mini-bar, Cashier, Staff, Settings & Logs from backend
+    clientApi.getList().then((res) => {
+      if (Array.isArray(res?.data)) setClients(res.data.map(mapBackendClient));
+    }).catch(() => {});
+
+    productsApi.getList().then((res) => {
+      if (Array.isArray(res?.data)) setProducts(res.data.map(mapBackendProduct));
+    }).catch(() => {});
+
+    cashierApi.getExpenses().then((res) => {
+      if (Array.isArray(res?.data)) setExpenses(res.data.map(mapBackendExpense));
+    }).catch(() => {});
+
+    staffApi.getMembers().then((res) => {
+      if (Array.isArray(res?.data)) setStaffMembers(res.data.map(mapBackendStaffMember));
+    }).catch(() => {});
+
+    staffApi.getShifts().then((res) => {
+      if (Array.isArray(res?.data)) setStaffShifts(res.data.map(mapBackendStaffShift));
+    }).catch(() => {});
+
+    settingsApi.getTariffs().then((res) => {
+      if (res?.data) setTariffsState(mapBackendTariffs(res.data));
+    }).catch(() => {});
+
+    settingsApi.getPayroll().then((res) => {
+      if (res?.data) {
+        setDefaultStaffHourlyRateState(Number(res.data.default_hourly_rate) || 20000);
+        setStaffBonusConfigState({
+          enabled: Boolean(res.data.bonus_enabled),
+          startTime: res.data.bonus_start_time || '20:00',
+          endTime: res.data.bonus_end_time || '06:00',
+          bonusHourlyRate: Number(res.data.bonus_hourly_rate) || 25000,
+        });
+      }
+    }).catch(() => {});
+
+    settingsApi.getLogs().then((res) => {
+      if (Array.isArray(res?.data)) setActionLogs(res.data.map(mapBackendActionLog));
+    }).catch(() => {});
+  }, [isAuthenticated, refreshRooms, refreshOrders]);
+
+  const extendSessionTime = async (sessionId: string, extraMinutes: number) => {
+    const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
+    if (isServerOrder) {
+      setOrdersError(null);
+      try {
+        await orderApi.extend(sessionId);
+        await Promise.all([refreshOrders(), refreshRooms()]);
+        soundManager.playSuccess();
+        addLog(`Seans uzaytirildi (API ID: ${sessionId})`);
+        return;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Seansni uzaytirishda xatolik";
+        setOrdersError(msg);
+        return;
+      }
+    }
+
     setSessions((prev) =>
       prev.map((s) => {
         if (s.id !== sessionId) return s;
@@ -452,7 +717,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addLog(`Seans uzaytirildi (+${extraMinutes} daqiqa, ID: ${sessionId})`);
   };
 
-  const finishSession = (sessionId: string) => {
+  const finishSession = async (sessionId: string) => {
+    const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
+    if (isServerOrder) {
+      setOrdersError(null);
+      try {
+        await orderApi.finish(sessionId);
+        await Promise.all([refreshOrders(), refreshRooms()]);
+        soundManager.playSuccess();
+        addLog(`Seans yakunlandi (API ID: ${sessionId})`);
+        return;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Seansni yakunlashda xatolik";
+        setOrdersError(msg);
+        return;
+      }
+    }
+
     const session = sessions.find((s) => s.id === sessionId);
     if (!session) return;
 
@@ -496,7 +777,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addLog(`Seans yakunlandi: ${session.roomName} (${session.clientName}).`);
   };
 
-  const startBookingSession = (sessionId: string) => {
+  const startBookingSession = async (sessionId: string) => {
+    const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
+    if (isServerOrder) {
+      setOrdersError(null);
+      try {
+        await orderApi.startBooking(sessionId);
+        await Promise.all([refreshOrders(), refreshRooms()]);
+        soundManager.playSuccess();
+        addLog(`Bron qilingan seans boshlandi (API ID: ${sessionId})`);
+        return;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Bronni boshlashda xatolik";
+        setOrdersError(msg);
+        return;
+      }
+    }
+
     const session = sessions.find((s) => s.id === sessionId);
     if (!session) return;
 
@@ -541,7 +838,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addLog(`Bron qilingan mijoz keldi va seans boshlandi: ${session.roomName} (${session.clientName})`);
   };
 
-  const cancelBooking = (sessionId: string, reason: string = 'Mijoz kelmadi') => {
+  const cancelBooking = async (sessionId: string, reason: string = 'Mijoz kelmadi') => {
+    const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
+    if (isServerOrder) {
+      setOrdersError(null);
+      try {
+        await orderApi.cancel(sessionId);
+        await Promise.all([refreshOrders(), refreshRooms()]);
+        soundManager.playSuccess();
+        addLog(`Bron bekor qilindi (API ID: ${sessionId})`);
+        return;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Bronni bekor qilishda xatolik";
+        setOrdersError(msg);
+        return;
+      }
+    }
+
     const session = sessions.find((s) => s.id === sessionId);
     if (!session) return;
 
@@ -549,7 +862,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addLog(`DIQQAT: Bron bekor qilindi! (${session.clientName}, sauna: ${session.roomName}, sababi: ${reason})`);
   };
 
-  const updateSession = (sessionId: string, updates: Partial<Session>) => {
+  const updateSession = async (sessionId: string, updates: Partial<Session>) => {
+    if (isAuthenticated && /^\d+$/.test(sessionId)) {
+      try {
+        const payload: Record<string, unknown> = {};
+        if (updates.clientName !== undefined) payload.client_name = updates.clientName;
+        if (updates.phone !== undefined) payload.client_phone = updates.phone.replace(/\s+/g, '');
+        if (updates.roomId !== undefined) payload.room_id = parseInt(String(updates.roomId).replace(/\D/g, ''), 10);
+        if (updates.guestsCount !== undefined) payload.person_count = updates.guestsCount;
+        if (updates.durationHours !== undefined) payload.duration_hours = updates.durationHours;
+        if (updates.isExclusive !== undefined) payload.is_exclusive = updates.isExclusive;
+        if (updates.totalAmount !== undefined) payload.price = updates.totalAmount;
+        if (updates.depositAmount !== undefined) payload.paid_amount = updates.depositAmount;
+        if (updates.notes !== undefined) payload.description = updates.notes;
+        if (updates.paymentStatus !== undefined) {
+          payload.payment_status =
+            updates.paymentStatus === 'full'
+              ? 'full_paid'
+              : updates.paymentStatus === 'deposit'
+              ? 'partial_paid'
+              : 'not_paid';
+        }
+        if (updates.paymentMethod !== undefined) {
+          payload.payment_method = updates.paymentMethod === 'card' || updates.paymentMethod === 'qr' ? 'card' : 'cash';
+        }
+        if (updates.bookingDate || updates.bookingTime) {
+          payload.booking_datetime = buildBookingIso(updates.bookingDate, updates.bookingTime);
+        }
+        await orderApi.update(sessionId, payload);
+        await Promise.all([refreshOrders(), refreshRooms()]);
+        soundManager.playSuccess();
+        addLog(`Bron ma'lumotlari yangilandi (API ID: ${sessionId})`);
+        return;
+      } catch (err) {
+        console.warn('Order update API error:', err);
+      }
+    }
+
     setSessions((prev) =>
       prev.map((s) => (s.id === sessionId ? { ...s, ...updates } : s))
     );
@@ -558,7 +907,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     soundManager.playSuccess();
   };
 
-  const addBarOrderToSession = (sessionId: string, orderedItem: BarOrderItem) => {
+  const addBarOrderToSession = async (sessionId: string, orderedItem: BarOrderItem) => {
+    if (isAuthenticated && /^\d+$/.test(sessionId) && /^\d+$/.test(orderedItem.productId)) {
+      try {
+        await orderApi.addBar(sessionId, orderedItem.productId, orderedItem.quantity);
+        const [prodRes] = await Promise.all([productsApi.getList(), refreshOrders()]);
+        if (Array.isArray(prodRes?.data)) setProducts(prodRes.data.map(mapBackendProduct));
+        soundManager.playSuccess();
+        addLog(`Mini-bar buyurtmasi qo'shildi: ${orderedItem.name} (${orderedItem.quantity}x)`);
+        return;
+      } catch (err) {
+        console.warn('Add bar API error:', err);
+      }
+    }
+
     setSessions((prev) =>
       prev.map((s) => {
         if (s.id !== sessionId) return s;
@@ -596,6 +958,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addToBlacklist = (clientId: string, reason: string) => {
+    if (isAuthenticated && /^\d+$/.test(clientId)) {
+      clientApi.blacklist(clientId, reason).then((res) => {
+        if (res?.data) {
+          const updated = mapBackendClient(res.data);
+          setClients((prev) => prev.map((c) => (c.id === clientId ? updated : c)));
+        }
+      }).catch(() => {});
+    }
     setClients((prev) =>
       prev.map((c) =>
         c.id === clientId
@@ -608,6 +978,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const removeFromBlacklist = (clientId: string) => {
+    if (isAuthenticated && /^\d+$/.test(clientId)) {
+      clientApi.unblacklist(clientId).then((res) => {
+        if (res?.data) {
+          const updated = mapBackendClient(res.data);
+          setClients((prev) => prev.map((c) => (c.id === clientId ? updated : c)));
+        }
+      }).catch(() => {});
+    }
     setClients((prev) =>
       prev.map((c) =>
         c.id === clientId
@@ -642,6 +1020,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       author: userRole === 'super_admin' ? 'Super Admin' : 'Dilshod (Administrator)',
     };
     setExpenses((prev) => [newExp, ...prev]);
+    if (isAuthenticated) {
+      cashierApi.createExpense(expenseData).then((res) => {
+        if (res?.data) {
+          const saved = mapBackendExpense(res.data);
+          setExpenses((prev) => [saved, ...prev.filter((e) => e.id !== newExp.id)]);
+        }
+      }).catch(() => {});
+    }
     addLog(`Xarajat kiritildi: ${newExp.category} - ${newExp.amount.toLocaleString()} so'm (${newExp.note})`);
     soundManager.playSuccess();
   };
@@ -650,6 +1036,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setDefaultStaffHourlyRate = (rate: number) => {
     setDefaultStaffHourlyRateState(rate);
     saveLocal('staff_hourly_rate', rate);
+    if (isAuthenticated) {
+      settingsApi.updatePayroll({ defaultHourlyRate: rate }).catch(() => {});
+    }
     addLog(`Xodimlarning soatlik stavkasi yangilandi: ${rate.toLocaleString()} so'm/soat`);
     soundManager.playSuccess();
   };
@@ -657,6 +1046,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setStaffBonusConfig = (config: StaffBonusConfig) => {
     setStaffBonusConfigState(config);
     saveLocal('staff_bonus_config', config);
+    if (isAuthenticated) {
+      settingsApi.updatePayroll({ bonusConfig: config }).catch(() => {});
+    }
     addLog(`Super Admin tomonidan xodimlarning bonus stavkasi yangilandi (${config.startTime}-${config.endTime}: ${config.bonusHourlyRate.toLocaleString()} so'm/soat)`);
     soundManager.playSuccess();
   };
@@ -668,6 +1060,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       hourlyRate: memberData.hourlyRate || defaultStaffHourlyRate,
     };
     setStaffMembers((prev) => [newMember, ...prev]);
+    if (isAuthenticated) {
+      staffApi.createMember(newMember).then((res) => {
+        if (res?.data) {
+          const saved = mapBackendStaffMember(res.data);
+          setStaffMembers((prev) => [saved, ...prev.filter((m) => m.id !== newMember.id)]);
+        }
+      }).catch(() => {});
+    }
     addLog(`Yangi xodim qo'shildi: ${newMember.name} (${newMember.role})`);
     soundManager.playSuccess();
     return newMember;
@@ -677,12 +1077,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setStaffMembers((prev) =>
       prev.map((m) => (m.id === id ? { ...m, ...updates } : m))
     );
+    if (isAuthenticated && /^\d+$/.test(id)) {
+      staffApi.updateMember(id, updates).catch(() => {});
+    }
     addLog(`Xodim ma'lumotlari tahrirlandi (ID: ${id})`);
     soundManager.playSuccess();
   };
 
   const deleteStaffMember = (id: string) => {
     setStaffMembers((prev) => prev.filter((m) => m.id !== id));
+    if (isAuthenticated && /^\d+$/.test(id)) {
+      staffApi.deleteMember(id).catch(() => {});
+    }
     addLog(`Xodim o'chirildi (ID: ${id})`);
     soundManager.playSuccess();
   };
@@ -718,6 +1124,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     setStaffShifts((prev) => [newShift, ...prev]);
+    if (isAuthenticated && /^\d+$/.test(shiftData.employeeId)) {
+      staffApi.createShift(shiftData, syncToCashier).then((res) => {
+        if (res?.data) {
+          const saved = mapBackendStaffShift(res.data);
+          setStaffShifts((prev) => [saved, ...prev.filter((s) => s.id !== newShift.id)]);
+          if (advance > 0 && syncToCashier) {
+            cashierApi.getExpenses().then((expRes) => {
+              if (Array.isArray(expRes?.data)) setExpenses(expRes.data.map(mapBackendExpense));
+            }).catch(() => {});
+          }
+        }
+      }).catch(() => {});
+    }
     addLog(`Xodim smenasi qayd etildi: ${shiftData.employeeName} (${shiftData.date}, ${breakdown.netHours} soat: ${breakdown.regularHours}h kunduzgi, ${breakdown.bonusHours}h bonus, ${earned.toLocaleString()} so'm)`);
     soundManager.playSuccess();
 
@@ -761,12 +1180,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       })
     );
+    if (isAuthenticated && /^\d+$/.test(id)) {
+      staffApi.updateShift(id, updates).catch(() => {});
+    }
     addLog(`Xodim smenasi yangilandi (ID: ${id})`);
     soundManager.playSuccess();
   };
 
   const deleteStaffShift = (id: string) => {
     setStaffShifts((prev) => prev.filter((s) => s.id !== id));
+    if (isAuthenticated && /^\d+$/.test(id)) {
+      staffApi.deleteShift(id).catch(() => {});
+    }
     addLog(`Xodim smenasi o'chirildi (ID: ${id})`);
     soundManager.playSuccess();
   };
@@ -790,6 +1215,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         tariffs,
         setTariffs,
         rooms,
+        refreshRooms,
         setRoomStatus,
         clients,
         setClients,
@@ -798,7 +1224,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         removeFromBlacklist,
         products,
         setProducts,
+        addProduct,
+        updateProductStock,
         sessions,
+        isOrdersLoading,
+        ordersError,
+        refreshOrders,
         addSession,
         extendSessionTime,
         finishSession,

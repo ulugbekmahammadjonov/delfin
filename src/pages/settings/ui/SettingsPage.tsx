@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { formatTime24, formatSum } from '@/shared/utils/dateUtils';
+import { downloadCsv } from '@/shared/utils/exportUtils';
 import {
   Settings,
   ShieldCheck,
@@ -153,8 +154,28 @@ export default function SettingsView() {
   };
 
   const handleExport = (type: string) => {
-    alert(`Delfin Sauna ${type.toUpperCase()} formati yuklab olish uchun tayyorlandi!`);
-    addLog(`Super Admin hisobotlarni ${type.toUpperCase()} formatida eksport qildi.`);
+    if (type.toLowerCase() === 'excel') {
+      const today = new Date().toISOString().slice(0, 10);
+      downloadCsv(
+        `delfin-sauna-seanslar-${today}.csv`,
+        ['ID', 'Mijoz', 'Telefon', 'Sauna', 'Odam soni', 'Davomiyligi (soat)', 'Jami summa (UZS)', 'To\'lov holati', 'Status'],
+        sessions.map((s) => [
+          s.id,
+          s.clientName,
+          s.phone,
+          s.roomName,
+          s.guestsCount,
+          s.durationHours,
+          s.totalAmount,
+          s.paymentStatus,
+          s.status,
+        ])
+      );
+      addLog(`Super Admin hisobotlarni Excel (CSV) formatida yuklab oldi.`);
+    } else {
+      window.print();
+      addLog(`Super Admin hisobotlarni PDF (Print) formatida chiqardi.`);
+    }
   };
 
   return (

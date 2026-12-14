@@ -1,0 +1,196 @@
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework.views import APIView
+from cashier.models import Expense
+from core.responses import api_success
+from settings_app.models import StaffPayrollSettings
+from .models import StaffMember, StaffShift
+from .serializers import StaffMemberSerializer, StaffShiftSerializer
+
+
+def _parse_hhmm(val: str) -> int:
+    try:
+        h, m = val.strip().split(':')
+        return int(h) * 60 + int(m)
+    except Exception:
+        return 0
+
+
+def calculate_shift_breakdown(check_in: str, check_out: str, break_hours: float, regular_rate: float):
+    payroll = StaffPayrollSettings.get_solo()
+    start_min = _parse_hhmm(check_in)
+    end_min = _parse_hhmm(check_out)
+    if end_min < start_min:
+        end_min += 24 * 60
+
+    gross_mins = max(0, end_min - start_min)
+    break_num = max(0.0, float(break_hours or 0))
+
+    if not payroll.bonus_enabled:
+        net_hours = max(0.0, round((gross_mins / 60.0) - break_num, 2))
+        earned = round(net_hours * regular_rate)
+        return {
+            'regular_hours': net_hours,
+            'bonus_hours': 0.0,
+            'total_work_hours': net_hours,
+            'bonus_hourly_rate': payroll.bonus_hourly_rate,
+            'earned_amount': earned,
+        }
+
+    b_start = _parse_hhmm(payroll.bonus_start_time or '20:00')
+    b_end = _parse_hhmm(payroll.bonus_end_time or '06:00')
+
+    def is_bonus_minute(m: int) -> bool:
+        mod = m % (24 * 60)
+        if b_start > b_end:
+            return mod >= b_start or mod < b_end
+        return b_start <= mod < b_end
+
+    bonus_mins = 0
+    regular_mins = 0
+    for m in range(start_min, end_min):
+        if is_bonus_minute(m):
+            bonus_mins += 1
+        else:
+            regular_mins += 1
+
+    total_mins = bonus_mins + regular_mins
+    break_mins = break_num * 60.0
+    net_reg_mins = float(regular_mins)
+    net_bon_mins = float(bonus_mins)
+    if total_mins > 0 and break_mins > 0:
+        net_reg_mins = max(0.0, regular_mins - break_mins * (regular_mins / total_mins))
+        net_bon_mins = max(0.0, bonus_mins - break_mins * (bonus_mins / total_mins))
+
+    reg_hours = round(net_reg_mins / 60.0, 2)
+    bon_hours = round(net_bon_mins / 60.0, 2)
+    net_hours = round(reg_hours + bon_hours, 2)
+    earned = round(reg_hours * regular_rate) + round(bon_hours * float(payroll.bonus_hourly_rate or regular_rate))
+
+    return {
+        'regular_hours': reg_hours,
+        'bonus_hours': bon_hours,
+        'total_work_hours': net_hours,
+        'bonus_hourly_rate': float(payroll.bonus_hourly_rate or regular_rate),
+        'earned_amount': earned,
+    }
+
+
+class StaffMemberListView(APIView):
+    def get(self, request):
+        members = StaffMember.objects.all()
+        return api_success(data=StaffMemberSerializer(members, many=True).data)
+
+
+class StaffMemberCreateView(APIView):
+    def post(self, request):
+        serializer = StaffMemberSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        member = serializer.save()
+        return api_success(data=StaffMemberSerializer(member).data)
+
+
+class StaffMemberUpdateView(APIView):
+    def patch(self, request, pk):
+        member = get_object_or_404(StaffMember, pk=pk)
+        serializer = StaffMemberSerializer(member, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return api_success(data=serializer.data)
+
+
+class StaffMemberDeleteView(APIView):
+    def delete(self, request, pk):
+        member = get_object_or_404(StaffMember, pk=pk)
+        member.delete()
+        return api_success(data={})
+
+
+class StaffShiftListView(APIView):
+    def get(self, request):
+        shifts = StaffShift.objects.select_related('employee').all()
+        return api_success(data=StaffShiftSerializer(shifts, many=True).data)
+
+
+class StaffShiftCreateView(APIView):
+    def post(self, request):
+        data = request.data.copy()
+        employee = get_object_or_404(StaffMember, pk=data.get('employee'))
+        payroll = StaffPayrollSettings.get_solo()
+        rate = float(data.get('hourly_rate') or employee.hourly_rate or payroll.default_hourly_rate)
+        calc = calculate_shift_breakdown(
+            data.get('check_in_time', '08:00'),
+            data.get('check_out_time', '18:00'),
+            float(data.get('break_hours') or 0),
+            rate,
+        )
+        advance = float(data.get('cash_advance') or 0)
+        balance = calc['earned_amount'] - advance
+
+        shift = StaffShift.objects.create(
+            employee=employee,
+            employee_name=employee.name,
+            date=data.get('date', timezone.localdate().isoformat()),
+            check_in_time=data.get('check_in_time', '08:00'),
+            check_out_time=data.get('check_out_time', '18:00'),
+            break_hours=float(data.get('break_hours') or 0),
+            break_reason=data.get('break_reason', ''),
+            regular_hours=calc['regular_hours'],
+            bonus_hours=calc['bonus_hours'],
+            total_work_hours=calc['total_work_hours'],
+            hourly_rate=rate,
+            bonus_hourly_rate=calc['bonus_hourly_rate'],
+            earned_amount=calc['earned_amount'],
+            cash_advance=advance,
+            balance=balance,
+            notes=data.get('notes', ''),
+            recorded_by=data.get('recorded_by') or request.user.username,
+        )
+
+        if advance > 0 and data.get('sync_to_cashier', True):
+            Expense.objects.create(
+                category='Xodimlarga avans / ish haqi',
+                amount=advance,
+                note=f"{employee.name} ga berilgan avans ({shift.date})",
+                author=shift.recorded_by,
+                time_str=timezone.localtime(timezone.now()).strftime('%H:%M'),
+            )
+
+        return api_success(data=StaffShiftSerializer(shift).data)
+
+
+class StaffShiftUpdateView(APIView):
+    def patch(self, request, pk):
+        shift = get_object_or_404(StaffShift, pk=pk)
+        data = request.data
+        check_in = data.get('check_in_time', shift.check_in_time)
+        check_out = data.get('check_out_time', shift.check_out_time)
+        break_hours = float(data.get('break_hours', shift.break_hours) or 0)
+        rate = float(data.get('hourly_rate', shift.hourly_rate) or 20000)
+        advance = float(data.get('cash_advance', shift.cash_advance) or 0)
+
+        calc = calculate_shift_breakdown(check_in, check_out, break_hours, rate)
+        shift.date = data.get('date', shift.date)
+        shift.check_in_time = check_in
+        shift.check_out_time = check_out
+        shift.break_hours = break_hours
+        shift.break_reason = data.get('break_reason', shift.break_reason)
+        shift.hourly_rate = rate
+        shift.cash_advance = advance
+        shift.notes = data.get('notes', shift.notes)
+        shift.regular_hours = calc['regular_hours']
+        shift.bonus_hours = calc['bonus_hours']
+        shift.total_work_hours = calc['total_work_hours']
+        shift.bonus_hourly_rate = calc['bonus_hourly_rate']
+        shift.earned_amount = calc['earned_amount']
+        shift.balance = calc['earned_amount'] - advance
+        shift.save()
+
+        return api_success(data=StaffShiftSerializer(shift).data)
+
+
+class StaffShiftDeleteView(APIView):
+    def delete(self, request, pk):
+        shift = get_object_or_404(StaffShift, pk=pk)
+        shift.delete()
+        return api_success(data={})

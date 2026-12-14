@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { useApp } from '@/app/providers/AppContext';
+import { useApp, useAuth } from '@/app/providers';
+import { cashierApi } from '@/shared/api';
 import { X, CheckCircle2, FileText, ArrowRight, Printer } from 'lucide-react';
 
 export default function ShiftCloseModal() {
   const { isShiftModalOpen, setIsShiftModalOpen, sessions, expenses, addLog } = useApp();
+  const { isAuthenticated } = useAuth();
   const [shiftNotes, setShiftNotes] = useState<string>('');
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
 
@@ -11,21 +13,28 @@ export default function ShiftCloseModal() {
 
   const cashTotal = sessions
     .filter((s) => s.paymentMethod === 'cash' && s.paymentStatus !== 'postpaid')
-    .reduce((acc, s) => acc + (s.totalAmount || 0), 2450000);
+    .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
 
   const cardTotal = sessions
     .filter((s) => s.paymentMethod === 'card' && s.paymentStatus !== 'postpaid')
-    .reduce((acc, s) => acc + (s.totalAmount || 0), 1200000);
+    .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
 
   const qrTotal = sessions
     .filter((s) => s.paymentMethod === 'qr' && s.paymentStatus !== 'postpaid')
-    .reduce((acc, s) => acc + (s.totalAmount || 0), 650000);
+    .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
 
   const totalIncome = cashTotal + cardTotal + qrTotal;
   const totalExpensesSum = expenses.reduce((acc, e) => acc + e.amount, 0);
   const netProfit = totalIncome - totalExpensesSum;
 
-  const handleCloseShift = () => {
+  const handleCloseShift = async () => {
+    if (isAuthenticated) {
+      try {
+        await cashierApi.closeShift(shiftNotes);
+      } catch (err) {
+        console.warn('Close shift API error:', err);
+      }
+    }
     addLog(
       `SMENA YOPILDI: Kassada naqd: ${cashTotal.toLocaleString()} UZS, karta: ${cardTotal.toLocaleString()} UZS, Sof foyda: ${netProfit.toLocaleString()} UZS.`
     );

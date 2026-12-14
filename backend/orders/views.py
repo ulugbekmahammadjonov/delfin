@@ -1,0 +1,413 @@
+from datetime import timedelta
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from clients.models import Client
+from core.responses import api_success, api_error
+from minibar.models import Product, OrderBarItem
+from rooms.models import Room
+from .models import Order
+from .serializers import OrderListSerializer, QuickRegistrationSerializer
+
+
+class OrderListView(APIView):
+    def get(self, request):
+        orders = Order.objects.select_related('room', 'client').prefetch_related('bar_items').all()
+        serializer = OrderListSerializer(orders, many=True)
+        return api_success(data=serializer.data)
+
+
+class OrderRegistrationView(APIView):
+    def post(self, request):
+        serializer = QuickRegistrationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        room = get_object_or_404(Room, pk=data['room_id'])
+        phone = data['phone_number'].strip()
+        name = data['client_name'].strip()
+
+        client, created = Client.objects.get_or_create(
+            phone=phone,
+            defaults={'name': name},
+        )
+        if not created and name:
+            client.name = name
+
+        duration = float(data.get('duration_hours') or 1.5)
+        order_type = data['type']
+        now = timezone.now()
+
+        if order_type == 'booking':
+            start_dt = data.get('booking_datetime') or now
+            end_dt = start_dt + timedelta(hours=duration)
+            order_status = 'booking'
+        else:
+            start_dt = now
+            end_dt = now + timedelta(hours=duration)
+            order_status = 'active'
+
+        custom_price = data.get('custom_price')
+        if custom_price is not None:
+            computed_price = float(custom_price)
+        elif data.get('is_vip'):
+            computed_price = float(room.vip_price)
+        else:
+            computed_price = float(room.price) * duration
+
+        discount = int(data.get('discount') or 0)
+        final_total = max(0.0, computed_price - discount)
+
+        Order.objects.create(
+            client=client,
+            client_name=name,
+            client_phone=phone,
+            room=room,
+            order_type=order_type,
+            status=order_status,
+            person_count=data.get('person_count', 1),
+            duration_hours=duration,
+            start_datatime=start_dt,
+            end_datatime=end_dt,
+            is_exclusive=data.get('is_exclusive', False),
+            is_vip=data.get('is_vip', False),
+            is_bonus=(custom_price == 0),
+            price=computed_price,
+            discount=discount,
+            payment_amount=float(data.get('paid_amount') or 0),
+            payment_status=data['payment_status'],
+            payment_method=data.get('payment_method', 'cash'),
+            description=data.get('description', ''),
+        )
+
+        client.visits_count += 1
+        client.total_spent += final_total
+        client.last_visit_date = now.date()
+        client.save()
+
+        room.recalculate_status()
+        return Response(status=status.HTTP_200_OK)
+
+
+class OrderUpdateView(APIView):
+    def patch(self, request, pk):
+        order = get_object_or_404(Order, pk=pk)
+        old_room = order.room
+        data = request.data or {}
+
+        if 'client_name' in data:
+            order.client_name = str(data['client_name']).strip()
+        if 'client_phone' in data:
+            order.client_phone = str(data['client_phone']).strip()
+        if 'room_id' in data:
+            new_room = get_object_or_404(Room, pk=data['room_id'])
+            order.room = new_room
+        if 'person_count' in data:
+            order.person_count = max(1, int(data['person_count']))
+        if 'duration_hours' in data:
+            order.duration_hours = float(data['duration_hours'])
+        if 'booking_datetime' in data and data['booking_datetime']:
+            from django.utils.dateparse import parse_datetime
+            dt = parse_datetime(str(data['booking_datetime']))
+            if dt:
+                order.start_datatime = dt
+                order.end_datatime = dt + timedelta(hours=order.duration_hours)
+        if 'is_exclusive' in data:
+            order.is_exclusive = bool(data['is_exclusive'])
+        if 'price' in data:
+            order.price = float(data['price'])
+        if 'paid_amount' in data:
+            order.payment_amount = float(data['paid_amount'])
+        if 'payment_status' in data:
+            order.payment_status = data['payment_status']
+        if 'payment_method' in data:
+            order.payment_method = data['payment_method']
+        if 'description' in data:
+            order.description = str(data['description'])
+
+        order.save()
+        if old_room.id != order.room.id:
+            old_room.recalculate_status()
+        order.room.recalculate_status()
+        return api_success(data=OrderListSerializer(order).data)
+
+
+class OrderAddBarView(APIView):
+    def post(self, request, pk):
+        order = get_object_or_404(Order, pk=pk)
+        data = request.data or {}
+        product = get_object_or_404(Product, pk=data.get('product_id'))
+        qty = max(1, int(data.get('quantity') or 1))
+
+        if product.stock < qty:
+            return api_error(
+                message=f"Omborda '{product.name}' yetarli emas (qoldiq: {product.stock})",
+                code='invalid',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        bar_item, created = OrderBarItem.objects.get_or_create(
+            order=order,
+            product=product,
+            defaults={
+                'product_name': product.name,
+                'price': product.price,
+                'quantity': qty,
+            },
+        )
+        if not created:
+            bar_item.quantity += qty
+            bar_item.save(update_fields=['quantity'])
+
+        product.stock -= qty
+        product.save(update_fields=['stock'])
+
+        order.price = float(order.price or 0) + (float(product.price) * qty)
+        order.save(update_fields=['price', 'updated_at'])
+
+        return api_success(data=OrderListSerializer(order).data)
+
+
+class OrderCancelView(APIView):
+    def post(self, request, pk):
+        order = get_object_or_404(Order, pk=pk)
+        order.status = 'cancelled'
+        order.save(update_fields=['status', 'updated_at'])
+        order.room.recalculate_status()
+        return Response(status=status.HTTP_200_OK)
+
+
+class OrderExtendView(APIView):
+    def post(self, request, pk):
+        order = get_object_or_404(Order, pk=pk)
+        extra_minutes = int(request.data.get('extra_minutes', 30)) if request.data else 30
+        base_end = max(timezone.now(), order.end_datatime or timezone.now())
+        order.end_datatime = base_end + timedelta(minutes=extra_minutes)
+        order.duration_hours = round(order.duration_hours + (extra_minutes / 60.0), 2)
+        order.status = 'active'
+        order.save(update_fields=['end_datatime', 'duration_hours', 'status', 'updated_at'])
+        order.room.recalculate_status()
+        return Response(status=status.HTTP_200_OK)
+
+
+class OrderFinishView(APIView):
+    def post(self, request, pk):
+        order = get_object_or_404(Order, pk=pk)
+        order.status = 'completed'
+        order.finished_datatime = timezone.now()
+        order.payment_status = 'full_paid'
+        order.save(update_fields=['status', 'finished_datatime', 'payment_status', 'updated_at'])
+        order.room.recalculate_status()
+        return Response(status=status.HTTP_200_OK)
+
+
+class OrderStartBookingView(APIView):
+    def post(self, request, pk):
+        order = get_object_or_404(Order, pk=pk)
+        now = timezone.now()
+        order.status = 'active'
+        order.order_type = 'instant'
+        order.start_datatime = now
+        order.end_datatime = now + timedelta(hours=order.duration_hours)
+        order.save(update_fields=['status', 'order_type', 'start_datatime', 'end_datatime', 'updated_at'])
+        order.room.recalculate_status()
+        return Response(status=status.HTTP_200_OK)
+
+
+class OrderDashboardStatsView(APIView):
+    def get(self, request):
+        period = request.query_params.get('period', 'bugun')
+        today = timezone.localdate()
+
+        if period == 'hafta':
+            start_date = today - timedelta(days=6)
+        elif period == 'oy':
+            start_date = today.replace(day=1)
+        elif period == 'yil':
+            start_date = today.replace(month=1, day=1)
+        else:
+            start_date = today
+
+        qs = (
+            Order.objects.prefetch_related('bar_items')
+            .filter(created_at__date__gte=start_date, created_at__date__lte=today)
+            .exclude(status='cancelled')
+        )
+
+        total_revenue = 0.0
+        bar_revenue = 0.0
+        guests_count = 0
+        groups_count = 0
+        cash_amount = 0.0
+        card_amount = 0.0
+        debt_amount = 0.0
+        t_1 = 0
+        t_1_5 = 0
+        t_2 = 0
+        t_vip = 0
+
+        for o in qs:
+            if o.status == 'booking':
+                continue
+            groups_count += 1
+            guests_count += int(o.person_count or 0)
+            net_total = max(0.0, float(o.price or 0) - float(o.discount or 0))
+            o_bar = sum(float(b.price) * int(b.quantity) for b in o.bar_items.all())
+            bar_revenue += o_bar
+            total_revenue += net_total
+
+            if o.payment_status == 'not_paid':
+                debt_amount += net_total
+            elif o.payment_status == 'partial_paid':
+                paid = float(o.payment_amount or 0)
+                if o.payment_method == 'card':
+                    card_amount += paid
+                else:
+                    cash_amount += paid
+                debt_amount += max(0.0, net_total - paid)
+            else:
+                if o.payment_method == 'card':
+                    card_amount += net_total
+                else:
+                    cash_amount += net_total
+
+            if o.is_vip:
+                t_vip += 1
+            elif o.duration_hours <= 1.0:
+                t_1 += 1
+            elif o.duration_hours <= 1.5:
+                t_1_5 += 1
+            else:
+                t_2 += 1
+
+        sauna_revenue = max(0.0, total_revenue - bar_revenue)
+
+        # Build dynamic visits_timeline & revenue_timeline
+        visits_timeline = []
+        revenue_timeline = []
+
+        if period == 'bugun':
+            yesterday = today - timedelta(days=1)
+            y_qs = Order.objects.filter(created_at__date=yesterday).exclude(status='cancelled')
+            buckets = [
+                ('09-12', 9, 12),
+                ('12-15', 12, 15),
+                ('15-18', 15, 18),
+                ('18-21', 18, 21),
+                ('21-00', 21, 24),
+            ]
+            for label, h_start, h_end in buckets:
+                cur_guests = 0
+                prev_guests = 0
+                cur_sauna = 0.0
+                cur_bar = 0.0
+                for o in qs:
+                    if o.status == 'booking':
+                        continue
+                    dt = timezone.localtime(o.start_datatime or o.created_at)
+                    if h_start <= dt.hour < h_end:
+                        cur_guests += int(o.person_count or 0)
+                        net = max(0.0, float(o.price or 0) - float(o.discount or 0))
+                        b_sum = sum(float(b.price) * int(b.quantity) for b in o.bar_items.all())
+                        cur_bar += b_sum
+                        cur_sauna += max(0.0, net - b_sum)
+                for o in y_qs:
+                    if o.status == 'booking':
+                        continue
+                    dt = timezone.localtime(o.start_datatime or o.created_at)
+                    if h_start <= dt.hour < h_end:
+                        prev_guests += int(o.person_count or 0)
+                visits_timeline.append({'time': f'{h_start:02d}:00', 'joriy': cur_guests, 'oldingi': prev_guests})
+                revenue_timeline.append({'day': label, 'sauna': cur_sauna, 'bar': cur_bar})
+        elif period == 'hafta':
+            day_names = ['Dush', 'Sesh', 'Chor', 'Pay', 'Juma', 'Shan', 'Yak']
+            prev_start = start_date - timedelta(days=7)
+            prev_end = start_date - timedelta(days=1)
+            prev_qs = Order.objects.filter(created_at__date__gte=prev_start, created_at__date__lte=prev_end).exclude(status='cancelled')
+            for i in range(7):
+                d = start_date + timedelta(days=i)
+                pd = prev_start + timedelta(days=i)
+                label = day_names[d.weekday()]
+                cur_guests = 0
+                prev_guests = 0
+                cur_sauna = 0.0
+                cur_bar = 0.0
+                for o in qs:
+                    if o.status == 'booking':
+                        continue
+                    if timezone.localtime(o.created_at).date() == d:
+                        cur_guests += int(o.person_count or 0)
+                        net = max(0.0, float(o.price or 0) - float(o.discount or 0))
+                        b_sum = sum(float(b.price) * int(b.quantity) for b in o.bar_items.all())
+                        cur_bar += b_sum
+                        cur_sauna += max(0.0, net - b_sum)
+                for o in prev_qs:
+                    if o.status == 'booking':
+                        continue
+                    if timezone.localtime(o.created_at).date() == pd:
+                        prev_guests += int(o.person_count or 0)
+                visits_timeline.append({'time': label, 'joriy': cur_guests, 'oldingi': prev_guests})
+                revenue_timeline.append({'day': label, 'sauna': cur_sauna, 'bar': cur_bar})
+        elif period == 'oy':
+            for w in range(4):
+                w_start = start_date + timedelta(days=w * 7)
+                w_end = start_date + timedelta(days=(w + 1) * 7 - 1)
+                label = f'{w + 1}-hafta'
+                cur_guests = 0
+                cur_sauna = 0.0
+                cur_bar = 0.0
+                for o in qs:
+                    if o.status == 'booking':
+                        continue
+                    od = timezone.localtime(o.created_at).date()
+                    if w_start <= od <= w_end:
+                        cur_guests += int(o.person_count or 0)
+                        net = max(0.0, float(o.price or 0) - float(o.discount or 0))
+                        b_sum = sum(float(b.price) * int(b.quantity) for b in o.bar_items.all())
+                        cur_bar += b_sum
+                        cur_sauna += max(0.0, net - b_sum)
+                visits_timeline.append({'time': label, 'joriy': cur_guests, 'oldingi': 0})
+                revenue_timeline.append({'day': label, 'sauna': cur_sauna, 'bar': cur_bar})
+        else:
+            month_names = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyun', 'Iyul', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek']
+            for m in range(1, 13):
+                label = month_names[m - 1]
+                cur_guests = 0
+                cur_sauna = 0.0
+                cur_bar = 0.0
+                for o in qs:
+                    if o.status == 'booking':
+                        continue
+                    od = timezone.localtime(o.created_at).date()
+                    if od.month == m:
+                        cur_guests += int(o.person_count or 0)
+                        net = max(0.0, float(o.price or 0) - float(o.discount or 0))
+                        b_sum = sum(float(b.price) * int(b.quantity) for b in o.bar_items.all())
+                        cur_bar += b_sum
+                        cur_sauna += max(0.0, net - b_sum)
+                visits_timeline.append({'time': label, 'joriy': cur_guests, 'oldingi': 0})
+                revenue_timeline.append({'day': label, 'sauna': cur_sauna, 'bar': cur_bar})
+
+        return api_success(
+            data={
+                'period': period,
+                'revenue': total_revenue,
+                'sauna_revenue': sauna_revenue,
+                'bar_revenue': bar_revenue,
+                'guests_count': guests_count,
+                'groups_count': groups_count,
+                'cash_amount': cash_amount,
+                'card_amount': card_amount,
+                'debt_amount': debt_amount,
+                'tariffs': {
+                    'hour1': t_1,
+                    'hour1_5': t_1_5,
+                    'hour2': t_2,
+                    'vip': t_vip,
+                },
+                'visits_timeline': visits_timeline,
+                'revenue_timeline': revenue_timeline,
+            }
+        )

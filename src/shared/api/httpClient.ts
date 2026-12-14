@@ -144,7 +144,8 @@ export async function apiRequest<T = unknown>(
 
   let payload: any = null;
   try {
-    payload = await response.json();
+    const text = await response.text();
+    payload = text.trim() ? JSON.parse(text) : null;
   } catch {
     payload = null;
   }

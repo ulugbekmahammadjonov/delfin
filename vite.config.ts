@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
   const apiTarget = (
     env.VITE_API_BASE_URL ||
     env.BASE_URL ||
-    'https://pectin-condone-tarnish.ngrok-free.dev'
+    'http://127.0.0.1:8000'
   ).replace(/\/+$/, '');
 
   return {
@@ -21,14 +21,14 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       proxy: {
-        '/api': {
-          target: apiTarget,
-          changeOrigin: true,
-          secure: true,
-          headers: {
-            'ngrok-skip-browser-warning': 'true',
-          },
-        },
+        '/api/': { target: apiTarget, changeOrigin: true, secure: false },
+        '/order/': { target: apiTarget, changeOrigin: true, secure: false },
+        '/rooms/': { target: apiTarget, changeOrigin: true, secure: false },
+        '/client/': { target: apiTarget, changeOrigin: true, secure: false },
+        '/products/': { target: apiTarget, changeOrigin: true, secure: false },
+        '/cashier/': { target: apiTarget, changeOrigin: true, secure: false },
+        '/staff/': { target: apiTarget, changeOrigin: true, secure: false },
+        '/tariff_settings/': { target: apiTarget, changeOrigin: true, secure: false },
       },
     },
   };

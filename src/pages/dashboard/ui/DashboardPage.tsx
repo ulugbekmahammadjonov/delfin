@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { useApp } from '@/app/providers/AppContext';
+import React, { useState, useEffect } from 'react';
+import { useApp, useAuth } from '@/app/providers';
+import { orderApi } from '@/shared/api';
 import {
   Banknote,
   Users,
@@ -34,7 +35,28 @@ type PeriodType = 'bugun' | 'hafta' | 'oy' | 'yil';
 
 export default function DashboardView() {
   const { t, sessions, clients, setCurrentTab } = useApp();
+  const { isAuthenticated } = useAuth();
   const [period, setPeriod] = useState<PeriodType>('bugun');
+  const [apiStats, setApiStats] = useState<{
+    revenue: number;
+    sauna_revenue: number;
+    bar_revenue: number;
+    guests_count: number;
+    groups_count: number;
+    cash_amount: number;
+    card_amount: number;
+    debt_amount: number;
+    tariffs: { hour1: number; hour1_5: number; hour2: number; vip: number };
+    visits_timeline?: Array<{ time: string; joriy: number; oldingi: number }>;
+    revenue_timeline?: Array<{ day: string; sauna: number; bar: number }>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    orderApi.getDashboardStats(period).then((res) => {
+      if (res?.data) setApiStats(res.data);
+    }).catch(() => {});
+  }, [isAuthenticated, period, sessions]);
 
   const activeSessions = sessions.filter((s) => s.status === 'active' || s.status === 'overtime');
   const insideGuests = activeSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
@@ -246,7 +268,56 @@ export default function DashboardView() {
     },
   };
 
-  const currentData = periodDataMap[period];
+  const baseData = periodDataMap[period];
+  const currentData = apiStats
+    ? {
+        ...baseData,
+        revenue: apiStats.revenue,
+        guestsCount: apiStats.guests_count,
+        groupsCount: apiStats.groups_count,
+        totalTurnover: apiStats.revenue,
+        visitsTimeline:
+          Array.isArray(apiStats.visits_timeline) && apiStats.visits_timeline.length > 0
+            ? apiStats.visits_timeline
+            : baseData.visitsTimeline,
+        revenueTimeline:
+          Array.isArray(apiStats.revenue_timeline) && apiStats.revenue_timeline.length > 0
+            ? apiStats.revenue_timeline
+            : baseData.revenueTimeline,
+        tariffsDistribution:
+          apiStats.tariffs.hour1 + apiStats.tariffs.hour1_5 + apiStats.tariffs.hour2 + apiStats.tariffs.vip > 0
+            ? [
+                { name: '1 soat', value: apiStats.tariffs.hour1, color: '#0ea5e9' },
+                { name: '1.5 soat', value: apiStats.tariffs.hour1_5, color: '#14b8a6' },
+                { name: '2 soat', value: apiStats.tariffs.hour2, color: '#6366f1' },
+                { name: 'VIP Paket', value: apiStats.tariffs.vip, color: '#f59e0b' },
+              ]
+            : baseData.tariffsDistribution,
+        paymentMethods:
+          apiStats.revenue > 0
+            ? {
+                cash: {
+                  label: 'Naqd pul',
+                  percent: Math.round((apiStats.cash_amount / apiStats.revenue) * 100),
+                  amount: apiStats.cash_amount,
+                  color: 'bg-emerald-500',
+                },
+                card: {
+                  label: 'Plastik karta',
+                  percent: Math.round((apiStats.card_amount / apiStats.revenue) * 100),
+                  amount: apiStats.card_amount,
+                  color: 'bg-sky-500',
+                },
+                debt: {
+                  label: 'Qarz / Nasiya',
+                  percent: Math.round((apiStats.debt_amount / apiStats.revenue) * 100),
+                  amount: apiStats.debt_amount,
+                  color: 'bg-amber-500',
+                },
+              }
+            : baseData.paymentMethods,
+      }
+    : baseData;
 
   const topVipClients = [...clients]
     .filter((c) => !c.isBlacklisted)

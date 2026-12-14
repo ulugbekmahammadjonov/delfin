@@ -1,0 +1,59 @@
+from django.db import models
+from clients.models import Client
+from rooms.models import Room
+
+
+class Order(models.Model):
+    ORDER_TYPE_CHOICES = (
+        ('instant', 'Instant'),
+        ('booking', 'Booking'),
+    )
+    STATUS_CHOICES = (
+        ('booking', 'Booking'),
+        ('active', 'Active'),
+        ('overtime', 'Overtime'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    )
+    PAYMENT_STATUS_CHOICES = (
+        ('not_paid', 'Not Paid'),
+        ('partial_paid', 'Partial Paid'),
+        ('full_paid', 'Full Paid'),
+    )
+    PAYMENT_METHOD_CHOICES = (
+        ('cash', 'Cash'),
+        ('card', 'Card'),
+    )
+
+    client = models.ForeignKey(Client, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
+    client_name = models.CharField(max_length=150)
+    client_phone = models.CharField(max_length=20)
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name='orders')
+    order_type = models.CharField(max_length=20, choices=ORDER_TYPE_CHOICES, default='instant')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    person_count = models.PositiveIntegerField(default=1)
+    duration_hours = models.FloatField(default=1.5)
+
+    start_datatime = models.DateTimeField(null=True, blank=True)
+    end_datatime = models.DateTimeField(null=True, blank=True)
+    finished_datatime = models.DateTimeField(null=True, blank=True)
+
+    is_exclusive = models.BooleanField(default=False)
+    is_vip = models.BooleanField(default=False)
+    is_bonus = models.BooleanField(default=False)
+
+    price = models.FloatField(default=0)
+    discount = models.PositiveIntegerField(default=0)
+    payment_amount = models.FloatField(default=0)
+    payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='not_paid')
+    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default='cash')
+    description = models.TextField(blank=True, default='')
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'Order #{self.id} - {self.client_name} ({self.room.name})'

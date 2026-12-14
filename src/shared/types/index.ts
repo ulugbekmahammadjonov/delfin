@@ -20,6 +20,9 @@ export interface Room {
   capacity: number;
   status: RoomStatus;
   currentSessionId: string | null;
+  price?: number;
+  vipPrice?: number;
+  isActive?: boolean;
 }
 
 export interface ClientVisit {
@@ -99,6 +102,9 @@ export interface Session {
   completedAt?: string | null;
   isExclusive?: boolean;
   isBonus?: boolean;
+  isVip?: boolean;
+  customPrice?: number;
+  discount?: number;
 }
 
 export interface Expense {
@@ -174,6 +180,7 @@ export interface AppContextType {
   tariffs: Tariffs;
   setTariffs: React.Dispatch<React.SetStateAction<Tariffs>>;
   rooms: Room[];
+  refreshRooms: () => Promise<void>;
   setRoomStatus: (roomId: string, newStatus: RoomStatus) => void;
   clients: Client[];
   setClients: React.Dispatch<React.SetStateAction<Client[]>>;
@@ -182,13 +189,18 @@ export interface AppContextType {
   removeFromBlacklist: (clientId: string) => void;
   products: Product[];
   setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
+  addProduct: (product: Omit<Product, 'id'>) => Promise<void> | void;
+  updateProductStock: (productId: string, delta: number) => Promise<void> | void;
   sessions: Session[];
-  addSession: (sessionData: Partial<Session> & { clientName: string; phone: string }) => Session;
+  isOrdersLoading: boolean;
+  ordersError: string | null;
+  refreshOrders: () => Promise<void>;
+  addSession: (sessionData: Partial<Session> & { clientName: string; phone: string }) => Promise<Session | void> | Session;
   updateSession: (sessionId: string, updates: Partial<Session>) => void;
-  extendSessionTime: (sessionId: string, extraMinutes: number) => void;
-  finishSession: (sessionId: string) => void;
-  startBookingSession: (sessionId: string) => void;
-  cancelBooking: (sessionId: string, reason?: string) => void;
+  extendSessionTime: (sessionId: string, extraMinutes: number) => Promise<void> | void;
+  finishSession: (sessionId: string) => Promise<void> | void;
+  startBookingSession: (sessionId: string) => Promise<void> | void;
+  cancelBooking: (sessionId: string, reason?: string) => Promise<void> | void;
   addBarOrderToSession: (sessionId: string, orderedItem: BarOrderItem) => void;
   expenses: Expense[];
   addExpense: (expenseData: { category: string; amount: number; note?: string }) => void;
