@@ -127,29 +127,43 @@ export default function Header() {
             {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
           </button>
 
-          {/* Role Switcher Pill */}
+          {/* Role Switcher Pill (only Super Admin can preview Kassir mode; Kassir is locked) */}
           <div className="flex items-center gap-1.5 pl-1">
             <button
-              onClick={() => setUserRole(userRole === 'super_admin' ? 'admin' : 'super_admin')}
+              type="button"
+              disabled={user?.role !== 'super_admin'}
+              onClick={() => {
+                if (user?.role === 'super_admin') {
+                  setUserRole(userRole === 'super_admin' ? 'admin' : 'super_admin');
+                }
+              }}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
                 userRole === 'super_admin'
                   ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800'
                   : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
-              }`}
-              title="Rolni o'zgartirish (Super Admin / Kassir)"
+              } ${user?.role !== 'super_admin' ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
+              title={
+                user?.role === 'super_admin'
+                  ? "Ko'rish rejimini o'zgartirish (Super Admin / Kassir)"
+                  : 'Kassir (Admin) — huquq cheklangan'
+              }
             >
               {userRole === 'super_admin' ? (
                 <>
                   <ShieldCheck className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
                   <span className="hidden md:inline font-semibold">
-                    {user?.username ? `${user.username} (Super Admin)` : 'Super Admin'}
+                    {user?.fullName || user?.username
+                      ? `${user.fullName || user.username} (Super Admin)`
+                      : 'Super Admin'}
                   </span>
                 </>
               ) : (
                 <>
                   <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span className="hidden md:inline font-semibold">
-                    {user?.username ? `${user.username} (Kassir)` : 'Kassir'}
+                    {user?.fullName || user?.username
+                      ? `${user.fullName || user.username} (Kassir)`
+                      : 'Kassir'}
                   </span>
                 </>
               )}

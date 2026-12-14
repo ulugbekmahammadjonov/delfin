@@ -74,7 +74,7 @@ const saveLocal = <T,>(key: string, value: T) => {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [isOrdersLoading, setIsOrdersLoading] = useState<boolean>(false);
   const [ordersError, setOrdersError] = useState<string | null>(null);
 
@@ -83,6 +83,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => loadLocal('darkMode', true));
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => loadLocal('sound', true));
   const [userRole, setUserRole] = useState<UserRole>(() => loadLocal('role', 'super_admin'));
+
+  useEffect(() => {
+    if (isAuthenticated && (user?.role === 'super_admin' || user?.role === 'admin')) {
+      setUserRole(user.role);
+      saveLocal('role', user.role);
+    }
+  }, [isAuthenticated, user?.role]);
   const [autoPersist, setAutoPersist] = useState<boolean>(() => loadLocal('autoPersist', true));
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() =>
     loadLocal('sidebar_collapsed', false)

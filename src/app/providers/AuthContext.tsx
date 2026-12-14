@@ -12,6 +12,7 @@ export interface AuthContextType {
   user: StoredAuthUser | null;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  updateCurrentUser: (patch: Partial<StoredAuthUser>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -37,12 +38,14 @@ function decodeJwtPayload(token: string): Record<string, any> | null {
 function buildUserFromToken(access: string, fallbackUsername?: string): StoredAuthUser {
   const payload = decodeJwtPayload(access);
   const existing = tokenStorage.getUser();
+  const username =
+    payload?.username ||
+    fallbackUsername ||
+    existing?.username ||
+    'Administrator';
   return {
-    username:
-      payload?.username ||
-      fallbackUsername ||
-      existing?.username ||
-      'Administrator',
+    username,
+    fullName: payload?.full_name || existing?.fullName || username,
     userId: payload?.user_id ?? existing?.userId,
     role: payload?.role ?? existing?.role,
   };
@@ -163,6 +166,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const updateCurrentUser = useCallback((patch: Partial<StoredAuthUser>) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      tokenStorage.setUser(next);
+      return next;
+    });
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -171,6 +183,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         login,
         logout,
+        updateCurrentUser,
       }}
     >
       {children}

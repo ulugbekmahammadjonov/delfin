@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '@/app/providers/AppContext';
+import { useAuth } from '@/app/providers/AuthContext';
 import {
   LayoutDashboard,
   Timer,
@@ -23,6 +24,10 @@ export default function Sidebar() {
     isSidebarCollapsed,
     toggleSidebar,
   } = useApp();
+  const { user } = useAuth();
+
+  const roleLabel = userRole === 'super_admin' ? 'Super Admin' : 'Kassir';
+  const displayName = user?.fullName || user?.username || roleLabel;
 
   const overtimeCount = sessions.filter((s) => s.status === 'overtime').length;
   const activeCount = sessions.filter((s) => s.status === 'active').length;
@@ -171,8 +176,10 @@ export default function Sidebar() {
               <span className="font-mono text-slate-500 dark:text-slate-400 text-[11px]">09:00 - 23:59</span>
             </div>
             <div className="flex justify-between items-center text-slate-500 dark:text-slate-400 text-[11px] mt-1">
-              <span>Kassir:</span>
-              <span className="font-semibold text-slate-800 dark:text-slate-200">Dilshod A.</span>
+              <span>{roleLabel}:</span>
+              <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[120px]" title={displayName}>
+                {displayName}
+              </span>
             </div>
             <div className="flex justify-between items-center text-slate-500 dark:text-slate-400 text-[11px] mt-1">
               <span>Kassa tushumi:</span>
@@ -193,7 +200,7 @@ export default function Sidebar() {
                 <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
                 Smena ochiq
               </span>
-              <span>Kassir: Dilshod A.</span>
+              <span>{roleLabel}: {displayName}</span>
               <span>Kassa: 8,150,000 UZS</span>
             </div>
           </div>

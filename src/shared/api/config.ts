@@ -10,6 +10,7 @@ const AUTH_USER_KEY = 'delfin_auth_user';
 
 export interface StoredAuthUser {
   username: string;
+  fullName?: string;
   userId?: string | number;
   role?: string;
 }
