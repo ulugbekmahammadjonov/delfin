@@ -10,7 +10,6 @@ import {
   AlertTriangle,
   Calendar,
   Plus,
-  Minus,
   ShoppingBag,
   Printer,
   Search,
@@ -73,7 +72,9 @@ export default function RegistrationView() {
   const [showBonusModal, setShowBonusModal] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<string>('all');
+  const [selectedRoomFilter, setSelectedRoomFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isRegModalOpen, setIsRegModalOpen] = useState<boolean>(false);
   const [isRegistering, setIsRegistering] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -287,6 +288,7 @@ export default function RegistrationView() {
       setIsExclusive(false);
       setIsBonusSession(false);
       setShowBonusModal(false);
+      setIsRegModalOpen(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Buyurtmani ro'yxatdan o'tkazishda xatolik yuz berdi";
       setSubmitError(msg);
@@ -395,6 +397,7 @@ export default function RegistrationView() {
       s.roomName.toLowerCase().includes(searchQuery.toLowerCase());
 
     if (!matchSearch) return false;
+    if (selectedRoomFilter !== 'all' && s.roomId !== selectedRoomFilter) return false;
 
     if (activeTab === 'all') return true;
     if (activeTab === 'active') return s.status === 'active';
@@ -418,269 +421,324 @@ export default function RegistrationView() {
   const doesSessionBelongToRoom = (s: Session, roomId: string, roomName: string) =>
     s.roomId === roomId || (!s.roomId && s.roomName === roomName);
 
-  const unmatchedSessions = sortedSessions.filter(
-    (s) => !rooms.some((r) => doesSessionBelongToRoom(s, r.id, r.name))
+  const activeAndOvertimeRows = sortedSessions.filter(
+    (s) => s.status === 'active' || s.status === 'overtime'
   );
+  const bookingRows = sortedSessions.filter((s) => s.status === 'booking');
+  const completedRows = sortedSessions.filter((s) => s.status === 'completed');
 
-  const renderSessionCard = (session: Session) => {
-    const timer = getTimerDetails(session);
-
-    const isOvertime = session.status === 'overtime';
-    const isActive = session.status === 'active';
-    const isBooking = session.status === 'booking';
-    const isCompleted = session.status === 'completed';
-    const roomIdx = rooms.findIndex((r) => doesSessionBelongToRoom(session, r.id, r.name));
-    const isSmall = roomIdx === -1 ? true : roomIdx % 2 === 0;
-
-    let cardStyle =
-      'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800';
-
-    if (isOvertime) {
-      cardStyle =
-        'bg-rose-50/60 dark:bg-rose-950/30 border-2 border-rose-500 animate-overtime-glow';
-    } else if (isActive && timer.isWarning) {
-      cardStyle =
-        'bg-amber-50/60 dark:bg-amber-950/30 border-2 border-amber-400 dark:border-amber-500 shadow-md';
-    } else if (isActive) {
-      cardStyle = isSmall
-        ? 'bg-white dark:bg-slate-900 border-2 border-sky-400/80 dark:border-sky-600/80 shadow-sm'
-        : 'bg-white dark:bg-slate-900 border-2 border-indigo-400/80 dark:border-indigo-600/80 shadow-sm';
-    } else if (isBooking) {
-      cardStyle =
-        'bg-sky-50/40 dark:bg-sky-950/20 border border-sky-300 dark:border-sky-800';
-    } else if (isCompleted) {
-      cardStyle =
-        'bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800/80 opacity-75';
-    }
-
-    return (
-      <div
-        key={session.id}
-        className={`rounded-2xl p-3.5 transition-all duration-200 space-y-3 ${cardStyle}`}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="space-y-1 flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
-                {session.clientName}
-              </span>
-              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                {session.phone}
-              </span>
-              {session.isExclusive && (
-                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black bg-amber-500 text-white flex items-center gap-1 shadow-xs">
-                  <Lock className="w-2.5 h-2.5" />
-                  <span>Eksklyuziv</span>
-                </span>
-              )}
-              {session.isBonus && (
-                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-900 flex items-center gap-1 shadow-xs animate-pulse">
-                  <span>🎁</span>
-                  <span>9-tashrif Bonusi</span>
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap">
-              <span className="flex items-center gap-1">
-                <Users className="w-3.5 h-3.5 text-slate-400" />
-                <span className="font-semibold text-slate-700 dark:text-slate-300">{session.guestsCount} kishi</span>
-                {session.isExclusive && (
-                  <span className="text-amber-600 dark:text-amber-400 font-bold ml-0.5">
-                    (Yopiq sauna)
-                  </span>
-                )}
-              </span>
-              <span>•</span>
-              <span>{session.durationHours} soat</span>
-              <span>•</span>
-              <span className="font-medium text-slate-600 dark:text-slate-300">
-                {session.paymentStatus === 'full'
-                  ? "To'langan"
-                  : session.paymentStatus === 'deposit'
-                  ? `Zalog: ${session.depositAmount?.toLocaleString()} UZS`
-                  : "Chiqishda"}
-              </span>
-            </div>
-          </div>
-
-          <div className="text-right flex-shrink-0">
-            <div className="flex items-center justify-end gap-1.5">
-              {isOvertime && (
-                <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
-              )}
-              <span className={`text-xs md:text-sm font-mono ${timer.statusClass}`}>
-                {timer.label}
-              </span>
-            </div>
-
-            {session.startTime && (
-              <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                {formatTime24(session.startTime)} -{' '}
-                {session.endTime ? formatTime24(session.endTime) : ''}
-              </div>
-            )}
-          </div>
+  const renderSessionsTable = (
+    title: string,
+    dotColor: string,
+    badgeClass: string,
+    items: Session[],
+    emptyText: string
+  ) => (
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className={`w-2.5 h-2.5 rounded-full ${dotColor}`} />
+          <h3 className="font-extrabold text-xs md:text-sm text-slate-900 dark:text-white">
+            {title}
+          </h3>
         </div>
-
-        {isBooking && (
-          <div className="p-2 rounded-xl bg-sky-100 dark:bg-sky-950/80 border border-sky-300 dark:border-sky-800 flex items-center justify-between text-xs text-sky-900 dark:text-sky-200">
-            <div className="flex items-center gap-1.5 font-semibold text-[11px] truncate">
-              <BellRing className="w-3.5 h-3.5 text-sky-600 animate-bounce-subtle flex-shrink-0" />
-              <span className="truncate">{session.bookingDate} {formatTime24(session.bookingTime)}</span>
-            </div>
-            <a
-              href={`tel:${session.phone}`}
-              className="px-2 py-0.5 rounded-lg bg-sky-600 text-white text-[10px] font-bold flex items-center gap-1 flex-shrink-0"
-            >
-              <PhoneCall className="w-3 h-3" />
-              <span>Qo'ng'iroq</span>
-            </a>
-          </div>
-        )}
-
-        {session.barOrders && session.barOrders.length > 0 && (
-          <div className="p-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 text-xs flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 text-[11px] truncate">
-              <ShoppingBag className="w-3 h-3 text-sky-500 flex-shrink-0" />
-              <span className="font-semibold">Mini-bar ({session.barOrders.length}):</span>
-              <span className="text-slate-500 truncate">
-                {session.barOrders.map((o) => `${o.name} (${o.quantity}x)`).join(', ')}
-              </span>
-            </div>
-            <span className="font-mono font-bold text-sky-600 dark:text-sky-400 text-[11px] flex-shrink-0 ml-1">
-              +{session.barTotal.toLocaleString()} UZS
-            </span>
-          </div>
-        )}
-
-        {session.notes && (
-          <div className="text-[10px] text-slate-500 italic truncate">
-            💬 "{session.notes}"
-          </div>
-        )}
-
-        <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-400">Jami:</span>
-            <span className="font-mono font-extrabold text-xs text-slate-900 dark:text-white">
-              {session.totalAmount.toLocaleString()} UZS
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1 text-xs">
-            {isOvertime && (
-              <>
-                <button
-                  onClick={() => extendSessionTime(session.id, 30)}
-                  className="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors"
-                >
-                  +30 daq
-                </button>
-                <button
-                  onClick={() => extendSessionTime(session.id, 60)}
-                  className="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors"
-                >
-                  +1 soat
-                </button>
-                <button
-                  onClick={() => finishSession(session.id)}
-                  className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-rose-600 hover:bg-rose-700 text-white transition-colors shadow-xs"
-                >
-                  {t.finishSession}
-                </button>
-              </>
-            )}
-
-            {isActive && (
-              <>
-                <button
-                  onClick={() => setActiveBarOrderSession(session)}
-                  className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1"
-                >
-                  <ShoppingBag className="w-3 h-3" />
-                  <span>+ Bar</span>
-                </button>
-                <button
-                  onClick={() => extendSessionTime(session.id, 30)}
-                  className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors"
-                >
-                  +30 daq
-                </button>
-                <button
-                  onClick={() => finishSession(session.id)}
-                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-xs"
-                >
-                  {t.finishSession}
-                </button>
-              </>
-            )}
-
-            {isBooking && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setEditingBooking(session)}
-                  className="px-2 py-1 rounded-lg text-[10px] font-bold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1"
-                  title="Bron ma'lumotlarini tahrirlash"
-                >
-                  <Pencil className="w-2.5 h-2.5" />
-                  <span>Tahrirlash</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => cancelBooking(session.id)}
-                  className="px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
-                >
-                  {t.cancelBooking}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => startBookingSession(session.id)}
-                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-sky-600 hover:bg-sky-500 text-white transition-colors shadow-xs flex items-center gap-1"
-                >
-                  <Zap className="w-3 h-3" />
-                  <span>{t.startBookingSession}</span>
-                </button>
-              </>
-            )}
-
-            <button
-              onClick={() => setActiveReceiptSession(session)}
-              className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-              title={t.printReceipt}
-            >
-              <Printer className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${badgeClass}`}>
+          {items.length} ta
+        </span>
       </div>
-    );
-  };
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs text-left">
+          <thead className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold">
+            <tr>
+              <th className="py-3 px-4">Holat</th>
+              <th className="py-3 px-4">Mijoz & Telefon</th>
+              <th className="py-3 px-4">Sauna & Soni</th>
+              <th className="py-3 px-4">Vaqt / Taymer</th>
+              <th className="py-3 px-4 text-right">To'lov</th>
+              <th className="py-3 px-4 text-right">Amallar</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {items.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
+                  {emptyText}
+                </td>
+              </tr>
+            ) : (
+              items.map((session) => {
+                const timer = getTimerDetails(session);
+                const isOvertime = session.status === 'overtime';
+                const isActive = session.status === 'active';
+                const isBooking = session.status === 'booking';
+                const isCompleted = session.status === 'completed';
+
+                return (
+                  <tr
+                    key={session.id}
+                    className={`transition-colors ${
+                      isOvertime
+                        ? 'bg-rose-50/50 dark:bg-rose-950/20 hover:bg-rose-50 dark:hover:bg-rose-950/30'
+                        : isBooking
+                        ? 'bg-sky-50/30 dark:bg-sky-950/10 hover:bg-sky-50/60 dark:hover:bg-sky-950/20'
+                        : isCompleted
+                        ? 'opacity-75 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
+                    }`}
+                  >
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      {isOvertime && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white animate-pulse">
+                          <BellRing className="w-3 h-3" />
+                          Overtaym
+                        </span>
+                      )}
+                      {isActive && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          Faol
+                        </span>
+                      )}
+                      {isBooking && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/30">
+                          <Calendar className="w-3 h-3" />
+                          Bron
+                        </span>
+                      )}
+                      {isCompleted && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                          Yakunlangan
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-slate-900 dark:text-white">
+                          {session.clientName}
+                        </span>
+                        {session.isExclusive && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-500 text-white">
+                            Eksklyuziv
+                          </span>
+                        )}
+                        {session.isBonus && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-purple-600 text-white">
+                            9-Bonus
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {session.phone}
+                      </div>
+                      {session.notes && (
+                        <div className="text-[10px] text-slate-400 truncate max-w-[200px]">
+                          {session.notes}
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <div className="font-semibold text-slate-800 dark:text-slate-200">
+                        {session.roomName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {session.guestsCount} kishi • {session.durationHours} soat
+                      </div>
+                    </td>
+
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <div className={`font-mono text-xs ${timer.statusClass}`}>
+                        {timer.label}
+                      </div>
+                      {session.startTime && (
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          {formatTime24(session.startTime)}
+                          {session.endTime ? ` — ${formatTime24(session.endTime)}` : ''}
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="font-mono font-extrabold text-slate-900 dark:text-white">
+                        {session.totalAmount.toLocaleString()} UZS
+                      </div>
+                      <div className="flex items-center justify-end gap-1 mt-0.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            session.paymentStatus === 'full'
+                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                              : session.paymentStatus === 'deposit'
+                              ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                              : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {session.paymentStatus === 'full'
+                            ? "To'langan"
+                            : session.paymentStatus === 'deposit'
+                            ? `Avans: ${(session.depositAmount || 0).toLocaleString()}`
+                            : "To'lanmagan"}
+                        </span>
+                        {session.barOrders.length > 0 && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                            Bar ({session.barOrders.length})
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1">
+                        {isOvertime && (
+                          <>
+                            <button
+                              onClick={() => extendSessionTime(session.id, 30)}
+                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors"
+                            >
+                              +30 daq
+                            </button>
+                            <button
+                              onClick={() => extendSessionTime(session.id, 60)}
+                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors"
+                            >
+                              +1 soat
+                            </button>
+                            <button
+                              onClick={() => finishSession(session.id)}
+                              className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-rose-600 hover:bg-rose-700 text-white transition-colors"
+                            >
+                              {t.finishSession}
+                            </button>
+                          </>
+                        )}
+
+                        {isActive && (
+                          <>
+                            <button
+                              onClick={() => setActiveBarOrderSession(session)}
+                              className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1"
+                            >
+                              <ShoppingBag className="w-3 h-3" />
+                              <span>+ Bar</span>
+                            </button>
+                            <button
+                              onClick={() => extendSessionTime(session.id, 30)}
+                              className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors"
+                            >
+                              +30 daq
+                            </button>
+                            <button
+                              onClick={() => finishSession(session.id)}
+                              className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                            >
+                              {t.finishSession}
+                            </button>
+                          </>
+                        )}
+
+                        {isBooking && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setEditingBooking(session)}
+                              className="px-2 py-1 rounded-lg text-[10px] font-bold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1"
+                              title="Bron ma'lumotlarini tahrirlash"
+                            >
+                              <Pencil className="w-2.5 h-2.5" />
+                              <span>Tahrir</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => cancelBooking(session.id)}
+                              className="px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
+                            >
+                              {t.cancelBooking}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => startBookingSession(session.id)}
+                              className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-sky-600 hover:bg-sky-500 text-white transition-colors flex items-center gap-1"
+                            >
+                              <Zap className="w-3 h-3" />
+                              <span>{t.startBookingSession}</span>
+                            </button>
+                          </>
+                        )}
+
+                        <button
+                          onClick={() => setActiveReceiptSession(session)}
+                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
+                          title={t.printReceipt}
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Timer className="w-6 h-6 text-sky-500" />
             {t.regTitle}
           </h1>
+          {/* <p className="text-xs text-slate-500 dark:text-slate-400">
+            Jonli seanslar, bronlar jadvali va tezkor qabul boshqaruvi
+          </p> */}
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSubmitError(null);
+            setIsRegModalOpen(true);
+          }}
+          className="px-4 py-2.5 rounded-xl font-bold text-xs md:text-sm text-white bg-gradient-to-r from-cyan-600 via-sky-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 shadow-lg shadow-sky-500/25 active:scale-95 transition-all flex items-center gap-2 self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Yangi mijoz qabul qilish</span>
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-4 xl:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-sky-500 text-white flex items-center justify-center font-bold text-xs shadow-sm">
-                ⚡
-              </span>
-              <h2 className="font-extrabold text-sm md:text-base text-slate-900 dark:text-white">
-                Tezkor Qabul Formasi
-              </h2>
+      {/* Tezkor Qabul Modal */}
+      {isRegModalOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-xl bg-sky-500 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+                  ⚡
+                </span>
+                <div>
+                  <h2 className="font-extrabold text-sm md:text-base text-slate-900 dark:text-white">
+                    Tezkor Qabul Formasi
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Yangi seans boshlash yoki oldindan bron qilish
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRegModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
-          </div>
+
+            <div className="p-5 overflow-y-auto flex-1">
 
           <form onSubmit={handleRegisterSubmit} className="space-y-3.5 text-xs">
             <div className="relative">
@@ -885,30 +943,31 @@ export default function RegistrationView() {
             </div>
 
             <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
+              <div className="flex items-center justify-between gap-3">
+                <label
+                  htmlFor="reg-guests-count"
+                  className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 whitespace-nowrap"
+                >
                   <Users className="w-3.5 h-3.5 text-sky-500" />
                   {t.guestsCountLabel}:
                 </label>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setGuestsCount(Math.max(1, guestsCount - 1))}
-                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <div className="flex-1 text-center font-mono font-extrabold text-base py-1.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                  {guestsCount} {t.guests}
+                <div className="relative w-32">
+                  <input
+                    id="reg-guests-count"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={guestsCount}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      setGuestsCount(isNaN(val) ? 1 : Math.max(1, val));
+                    }}
+                    className="w-full pl-3 pr-12 py-1.5 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 pointer-events-none">
+                    {t.guests}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setGuestsCount(guestsCount + 1)}
-                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
               </div>
 
               {isExceedingCapacity && selectedRoom && (
@@ -1298,43 +1357,133 @@ export default function RegistrationView() {
               )}
             </button>
           </form>
-        </div>
-
-        <div className="lg:col-span-8 xl:col-span-8 space-y-4">
-          <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  {t.liveSessionsTitle}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Kichik sauna va Katta sauna parallel ustunlari, rangli statuslar va jonli taymerlar
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="relative min-w-[200px]">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t.searchPlaceholder}
-                    className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => refreshOrders()}
-                  disabled={isOrdersLoading}
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
-                  title="Ro'yxatni serverdan yangilash"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isOrdersLoading ? 'animate-spin text-sky-500' : ''}`} />
-                </button>
-              </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-width Jonli Seanslar va Mijozlar Jadvali */}
+      <div className="space-y-4">
+        {/* Live Room Occupancy Strip */}
+        {rooms.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {rooms.map((room, idx) => {
+              const activeRoomSessions = sessions.filter(
+                (s) =>
+                  doesSessionBelongToRoom(s, room.id, room.name) &&
+                  (s.status === 'active' || s.status === 'overtime')
+              );
+              const hasRoomExclusive = activeRoomSessions.some((s) => s.isExclusive);
+              const roomOcc = hasRoomExclusive
+                ? room.capacity
+                : activeRoomSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
+              const roomRem = Math.max(0, room.capacity - roomOcc);
+              const isFirst = idx % 2 === 0;
+              const isSelected = selectedRoomFilter === room.id;
+
+              return (
+                <button
+                  key={room.id}
+                  type="button"
+                  onClick={() => setSelectedRoomFilter(isSelected ? 'all' : room.id)}
+                  className={`p-3 rounded-2xl border flex items-center justify-between shadow-xs text-left transition-all ${
+                    isSelected
+                      ? 'ring-2 ring-sky-500 border-sky-400 bg-sky-50/90 dark:bg-sky-950/50'
+                      : isFirst
+                      ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-sky-300'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-8 h-8 rounded-xl text-white flex items-center justify-center text-sm shadow-xs flex-shrink-0 ${
+                        isFirst ? 'bg-sky-500' : 'bg-indigo-600'
+                      }`}
+                    >
+                      {isFirst ? '🧖‍♂️' : '🏊‍♂️'}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
+                        {room.name}
+                      </h3>
+                      <span className="text-[10px] text-slate-400">
+                        Sig'imi: {room.capacity} kishi
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex-shrink-0 ml-2">
+                    {hasRoomExclusive ? (
+                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-500 text-white flex items-center gap-1">
+                        <Lock className="w-2.5 h-2.5" />
+                        Eksklyuziv
+                      </span>
+                    ) : roomOcc === 0 ? (
+                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                        Bo'sh (0/{room.capacity})
+                      </span>
+                    ) : roomRem > 0 ? (
+                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                        {roomOcc}/{room.capacity} (+{roomRem})
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
+                        To'liq ({roomOcc}/{room.capacity})
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                {t.liveSessionsTitle}
+              </h2>
+              <p className="text-xs text-slate-500">
+                Barcha faol seanslar, bronlar va yakunlangan tashriflar jadvali
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <select
+                value={selectedRoomFilter}
+                onChange={(e) => setSelectedRoomFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              >
+                <option value="all">Barcha saunalar</option>
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+
+              <div className="relative min-w-[200px]">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t.searchPlaceholder}
+                  className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => refreshOrders()}
+                disabled={isOrdersLoading}
+                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
+                title="Ro'yxatni serverdan yangilash"
+              >
+                <RefreshCw className={`w-4 h-4 ${isOrdersLoading ? 'animate-spin text-sky-500' : ''}`} />
+              </button>
+            </div>
+          </div>
 
             {ordersError && (
               <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2">
@@ -1415,113 +1564,36 @@ export default function RegistrationView() {
               </div>
             )}
 
-            {/* Dinamik Saunalar Ustunlari */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-              {rooms.map((room, idx) => {
-                const roomSessions = sortedSessions.filter((s) =>
-                  doesSessionBelongToRoom(s, room.id, room.name)
-                );
-                const activeRoomSessions = sessions.filter(
-                  (s) =>
-                    doesSessionBelongToRoom(s, room.id, room.name) &&
-                    (s.status === 'active' || s.status === 'overtime')
-                );
-                const hasRoomExclusive = activeRoomSessions.some((s) => s.isExclusive);
-                const roomOcc = hasRoomExclusive
-                  ? room.capacity
-                  : activeRoomSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
-                const roomRem = Math.max(0, room.capacity - roomOcc);
-                const isFirst = idx % 2 === 0;
+            {/* Ajratilgan Jadvallar: Faol, Bron qilingan, Yakunlangan */}
+            <div className="space-y-5">
+              {(activeTab === 'all' || activeTab === 'active' || activeTab === 'overtime') &&
+                renderSessionsTable(
+                  activeTab === 'overtime' ? 'Vaqti o\'tgan (Overtaym) Seanslar' : 'Faol Seanslar',
+                  activeTab === 'overtime' ? 'bg-rose-500 animate-ping' : 'bg-emerald-500 animate-pulse',
+                  'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+                  activeAndOvertimeRows,
+                  'Hozircha faol seanslar mavjud emas'
+                )}
 
-                return (
-                  <div key={room.id} className="space-y-3">
-                    <div
-                      className={`p-3 rounded-2xl border flex items-center justify-between shadow-xs ${
-                        isFirst
-                          ? 'bg-sky-50/80 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/80'
-                          : 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/80'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div
-                          className={`w-8 h-8 rounded-xl text-white flex items-center justify-center text-sm shadow-xs flex-shrink-0 ${
-                            isFirst ? 'bg-sky-500' : 'bg-indigo-600'
-                          }`}
-                        >
-                          {isFirst ? '🧖‍♂️' : '🏊‍♂️'}
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="font-extrabold text-xs text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
-                            <span className="truncate">{room.name}</span>
-                            <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 font-normal flex-shrink-0">
-                              ({room.capacity} kishilik)
-                            </span>
-                          </h3>
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                            {room.capacity <= 10
-                              ? 'Ixcham guruhlar davrasi'
-                              : 'Katta jamoalar va guruhlar'}
-                          </p>
-                        </div>
-                      </div>
+              {(activeTab === 'all' || activeTab === 'booking') &&
+                renderSessionsTable(
+                  'Bron qilingan Mijozlar',
+                  'bg-sky-500',
+                  'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+                  bookingRows,
+                  'Bron qilingan mijozlar topilmadi'
+                )}
 
-                      <div className="flex-shrink-0">
-                        {hasRoomExclusive ? (
-                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-500 text-white flex items-center gap-1 shadow-xs">
-                            <Lock className="w-2.5 h-2.5" />
-                            Eksklyuziv
-                          </span>
-                        ) : roomOcc === 0 ? (
-                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                            Bo'sh (0/{room.capacity})
-                          </span>
-                        ) : roomRem > 0 ? (
-                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-700 flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                            {roomOcc}/{room.capacity} (Yana {roomRem} ta)
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 dark:border-rose-800 flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                            To'liq ({roomOcc}/{room.capacity})
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      {roomSessions.length === 0 ? (
-                        <div className="p-6 text-center bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 text-xs space-y-1">
-                          <span className="text-xl block">{isFirst ? '🧖‍♂️' : '🏊‍♂️'}</span>
-                          <p className="font-semibold text-slate-600 dark:text-slate-400">
-                            {room.name}da seans yo'q
-                          </p>
-                          <p className="text-[10px] text-slate-400">
-                            Bu filtr bo'yicha mijoz topilmadi
-                          </p>
-                        </div>
-                      ) : (
-                        roomSessions.map(renderSessionCard)
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              {(activeTab === 'all' || activeTab === 'completed') &&
+                renderSessionsTable(
+                  'Yakunlangan Seanslar',
+                  'bg-slate-400',
+                  'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                  completedRows,
+                  'Yakunlangan seanslar mavjud emas'
+                )}
             </div>
-
-            {unmatchedSessions.length > 0 && (
-              <div className="space-y-3 pt-2">
-                <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  Boshqa buyurtmalar ({unmatchedSessions.length})
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                  {unmatchedSessions.map(renderSessionCard)}
-                </div>
-              </div>
-            )}
           </div>
-        </div>
       </div>
 
       {/* Exceeding Capacity Warning Modal */}
