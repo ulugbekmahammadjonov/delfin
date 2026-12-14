@@ -26,6 +26,16 @@ class Command(BaseCommand):
             )
             self.stdout.write(self.style.SUCCESS("Superuser yaratildi: login='admin', parol='admin'"))
 
+        if not User.objects.filter(role='admin').exists():
+            User.objects.create_user(
+                username='kassir',
+                email='kassir@delfin.uz',
+                password='kassir123',
+                role='admin',
+                first_name='Administrator (Kassir)',
+            )
+            self.stdout.write(self.style.SUCCESS("Kassir yaratildi: login='kassir', parol='kassir123'"))
+
         if not Room.objects.exists():
             Room.objects.create(
                 name='Kichik sauna (7 kishilik)',

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { formatTime24, formatSum } from '@/shared/utils/dateUtils';
 import { downloadCsv } from '@/shared/utils/exportUtils';
+import { UserManagementSection } from './UserManagementSection';
 import {
   Settings,
   ShieldCheck,
@@ -644,6 +645,9 @@ export default function SettingsView() {
           )}
         </form>
       </div>
+
+      {/* Row 1.5: Users & Credentials Management (Super Admin only) */}
+      <UserManagementSection />
 
       {/* Row 2: Data Storage & Persistence Controls */}
       <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">

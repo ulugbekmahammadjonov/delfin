@@ -53,3 +53,71 @@ export const authApi = {
     });
   },
 };
+
+export interface BackendUser {
+  id: number;
+  username: string;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  role: 'super_admin' | 'admin';
+  is_active: boolean;
+  date_joined: string;
+}
+
+export interface UserCreatePayload {
+  username: string;
+  password: string;
+  first_name?: string;
+  last_name?: string;
+  phone?: string;
+  role?: 'super_admin' | 'admin';
+  is_active?: boolean;
+}
+
+export interface UserUpdatePayload {
+  username?: string;
+  password?: string;
+  first_name?: string;
+  last_name?: string;
+  phone?: string;
+  role?: 'super_admin' | 'admin';
+  is_active?: boolean;
+}
+
+export const usersApi = {
+  getList(): Promise<ApiEnvelope<BackendUser[]>> {
+    return apiRequest<BackendUser[]>('/api/auth/users/');
+  },
+
+  create(payload: UserCreatePayload): Promise<ApiEnvelope<BackendUser>> {
+    return apiRequest<BackendUser>('/api/auth/users/create/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  update(id: number, payload: UserUpdatePayload): Promise<ApiEnvelope<BackendUser>> {
+    return apiRequest<BackendUser>(`/api/auth/users/${id}/update/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  delete(id: number): Promise<ApiEnvelope<Record<string, never>>> {
+    return apiRequest<Record<string, never>>(`/api/auth/users/${id}/delete/`, {
+      method: 'DELETE',
+    });
+  },
+
+  getMe(): Promise<ApiEnvelope<BackendUser>> {
+    return apiRequest<BackendUser>('/api/auth/me/');
+  },
+
+  updateMe(payload: UserUpdatePayload): Promise<ApiEnvelope<BackendUser>> {
+    return apiRequest<BackendUser>('/api/auth/me/', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+};
