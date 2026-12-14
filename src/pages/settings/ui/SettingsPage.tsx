@@ -11,7 +11,6 @@ import {
   Bot,
   Smartphone,
   Sliders,
-  RotateCcw,
   Database,
   HardDrive,
   Clock,
@@ -32,7 +31,6 @@ export default function SettingsView() {
     actionLogs,
     addLog,
     sessions,
-    resetAllData,
     autoPersist,
     setAutoPersist,
     userRole,
@@ -662,7 +660,7 @@ export default function SettingsView() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div className="grid grid-cols-1 gap-4 text-xs">
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
@@ -682,31 +680,6 @@ export default function SettingsView() {
             <p className="text-slate-500 text-[11px] leading-relaxed">
               Yoqilgan bo'lsa: yangi kiritilgan seanslar, xarajatlar va narxlar brauzeringizda saqlanadi. O'chirilsa: sahifa yangilanganda (refresh) toza holatga qaytadi.
             </p>
-          </div>
-
-          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex flex-col justify-between space-y-2">
-            <div>
-              <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <RotateCcw className="w-4 h-4 text-amber-500" />
-                Dastlabki Demo Holatiga Qaytarish (Reset)
-              </span>
-              <p className="text-slate-500 text-[11px] leading-relaxed mt-1">
-                Barcha taymerlarni joriy vaqtga moslab, demo seanslar (42 daqiqa qolgan, overtime, bronlar)ni yangidan tiklaydi.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (window.confirm("Barcha ma'lumotlarni boshlang'ich toza demo holatiga qaytarishni xohlaysizmi?")) {
-                  resetAllData();
-                  alert("Ma'lumotlar boshlang'ich holatga muvaffaqiyatli qaytarildi!");
-                }
-              }}
-              className="py-2 px-3 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 self-start"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Boshlang'ich holatga qaytarish (Reset)</span>
-            </button>
           </div>
         </div>
       </div>
