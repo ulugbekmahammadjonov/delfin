@@ -23,6 +23,11 @@ dist-ssr
 *.sln
 *.sw?
 
+# Environment & Neon local state
+.env
+.env.local
+.neon
+
 # Python / Django Backend
 backend/venv/
 backend/db.sqlite3
@@ -32,3 +37,4 @@ backend/staticfiles/
 *.py[cod]
 *$py.class
 *.sqlite3
+.neon

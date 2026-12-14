@@ -1,9 +1,28 @@
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv(env_path: Path):
+    if not env_path.exists():
+        return
+    for raw_line in env_path.read_text(encoding='utf-8').splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, val = line.split('=', 1)
+        key = key.strip()
+        val = val.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = val
+
+
+_load_dotenv(BASE_DIR.parent / '.env')
+_load_dotenv(BASE_DIR.parent / '.env.local')
 
 SECRET_KEY = os.environ.get(
     'SECRET_KEY',
@@ -74,12 +93,17 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-DATABASE_URL = os.environ.get('DATABASE_URL')
+_is_migration = any(cmd in sys.argv for cmd in ('migrate', 'makemigrations'))
+DATABASE_URL = (
+    os.environ.get('DATABASE_URL_UNPOOLED') or os.environ.get('DATABASE_URL')
+    if _is_migration
+    else os.environ.get('DATABASE_URL')
+)
 if DATABASE_URL:
     DATABASES = {
         'default': dj_database_url.parse(
             DATABASE_URL,
-            conn_max_age=600,
+            conn_max_age=0 if _is_migration else 600,
             ssl_require=os.environ.get('DB_SSL_REQUIRE', 'True').lower() in ('true', '1', 'yes'),
         )
     }
