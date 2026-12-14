@@ -1,6 +1,8 @@
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'https://pectin-condone-tarnish.ngrok-free.dev'
-).replace(/\/+$/, '');
+export const API_BASE_URL = import.meta.env.DEV
+  ? ''
+  : (
+      import.meta.env.VITE_API_BASE_URL || 'https://pectin-condone-tarnish.ngrok-free.dev'
+    ).replace(/\/+$/, '');
 
 const ACCESS_TOKEN_KEY = 'delfin_access_token';
 const REFRESH_TOKEN_KEY = 'delfin_refresh_token';

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 
 export default function MiniBarView() {
-  const { t, products, setProducts, addLog } = useApp();
+  const { t, products, addProduct, updateProductStock } = useApp();
   const [search, setSearch] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
@@ -32,17 +32,13 @@ export default function MiniBarView() {
     e.preventDefault();
     if (!newName.trim() || !newPrice) return;
 
-    const newProd: Product = {
-      id: 'p_' + Date.now(),
+    addProduct({
       name: newName.trim(),
       category: newCategory,
       price: Number(newPrice),
       stock: Number(newStock) || 0,
       icon: newIcon || '📦',
-    };
-
-    setProducts((prev) => [newProd, ...prev]);
-    addLog(`Yangi mahsulot omborga qo'shildi: ${newProd.name} (${newProd.stock} ta, narxi: ${newProd.price.toLocaleString()} UZS)`);
+    });
     setIsAddModalOpen(false);
 
     setNewName('');
@@ -51,9 +47,7 @@ export default function MiniBarView() {
   };
 
   const handleQuickAddStock = (prodId: string, delta: number) => {
-    setProducts((prev) =>
-      prev.map((p) => (p.id === prodId ? { ...p, stock: Math.max(0, p.stock + delta) } : p))
-    );
+    updateProductStock(prodId, delta);
   };
 
   const lowStockCount = products.filter((p) => p.stock <= 10).length;

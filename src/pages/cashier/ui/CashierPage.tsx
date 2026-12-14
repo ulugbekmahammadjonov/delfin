@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { useApp } from '@/app/providers/AppContext';
+import React, { useState, useEffect } from 'react';
+import { useApp, useAuth } from '@/app/providers';
+import { cashierApi } from '@/shared/api';
 import { formatTime24 } from '@/shared/utils/dateUtils';
+import { downloadCsv } from '@/shared/utils/exportUtils';
 import {
   Wallet,
   ArrowDownRight,
@@ -15,17 +17,41 @@ import {
 } from 'lucide-react';
 
 export default function CashierView() {
-  const { t, expenses, addExpense, setIsShiftModalOpen } = useApp();
+  const { t, expenses, addExpense, setIsShiftModalOpen, sessions } = useApp();
+  const { isAuthenticated } = useAuth();
 
   const [category, setCategory] = useState<string>('Xodimlar tushligi');
   const [amount, setAmount] = useState<string>('');
   const [note, setNote] = useState<string>('');
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState<boolean>(false);
+  const [summary, setSummary] = useState<{
+    total_revenue: number;
+    cash_revenue: number;
+    card_revenue: number;
+    qr_revenue: number;
+  } | null>(null);
 
-  const totalRevenue = 8470000;
-  const cashRevenue = 4120000;
-  const cardRevenue = 2950000;
-  const qrRevenue = 1400000;
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    cashierApi.getSummary().then((res) => {
+      if (res?.data) setSummary(res.data);
+    }).catch(() => {});
+  }, [isAuthenticated, sessions, expenses]);
+
+  const fallbackCash = sessions
+    .filter((s) => s.paymentMethod === 'cash' && s.paymentStatus !== 'postpaid')
+    .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
+  const fallbackCard = sessions
+    .filter((s) => s.paymentMethod === 'card' && s.paymentStatus !== 'postpaid')
+    .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
+  const fallbackQr = sessions
+    .filter((s) => s.paymentMethod === 'qr' && s.paymentStatus !== 'postpaid')
+    .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
+
+  const cashRevenue = summary ? summary.cash_revenue : fallbackCash;
+  const cardRevenue = summary ? summary.card_revenue : fallbackCard;
+  const qrRevenue = summary ? summary.qr_revenue : fallbackQr;
+  const totalRevenue = summary ? summary.total_revenue : (cashRevenue + cardRevenue + qrRevenue);
 
   const totalExpenses = expenses.reduce((acc, curr) => acc + curr.amount, 0);
   const netProfit = totalRevenue - totalExpenses;
@@ -58,7 +84,21 @@ export default function CashierView() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => {
+              const today = new Date().toISOString().slice(0, 10);
+              downloadCsv(
+                `delfin-kassa-xarajatlar-${today}.csv`,
+                ['Vaqt', 'Kategoriya', 'Summa (UZS)', 'Izoh', 'Mas\'ul'],
+                expenses.map((e) => [e.time, e.category, e.amount, e.note, e.author])
+              );
+            }}
+            className="px-3 py-2 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 flex items-center gap-1.5 transition-all"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Excel (CSV)</span>
+          </button>
           <button
             onClick={() => setIsExpenseModalOpen(true)}
             className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 shadow-sm flex items-center gap-1.5 transition-all"

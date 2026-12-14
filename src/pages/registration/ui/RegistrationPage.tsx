@@ -22,6 +22,7 @@ import {
   Lock,
   X,
   Pencil,
+  RefreshCw,
 } from 'lucide-react';
 
 export default function RegistrationView() {
@@ -30,6 +31,9 @@ export default function RegistrationView() {
     tariffs,
     rooms,
     sessions,
+    isOrdersLoading,
+    ordersError,
+    refreshOrders,
     clients,
     currentTime,
     addSession,
@@ -70,9 +74,11 @@ export default function RegistrationView() {
 
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isRegistering, setIsRegistering] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!selectedRoomId && rooms.length > 0) {
+    if ((!selectedRoomId || !rooms.some((r) => r.id === selectedRoomId)) && rooms.length > 0) {
       const freeRoom = rooms.find((r) => r.status === 'free') || rooms[0];
       setSelectedRoomId(freeRoom.id);
     }
@@ -231,50 +237,63 @@ export default function RegistrationView() {
     : Math.max(0, calculatedBase - Number(discountAmount || 0));
   const finalPrice = isBonusSession ? 0 : (customPrice !== '' ? Number(customPrice) : calculatedTotal);
 
-  const executeAddSession = () => {
+  const executeAddSession = async () => {
+    setSubmitError(null);
+    setIsRegistering(true);
     const noteParts = [
       isBonusSession ? "[9-TASHRIF BONUSI - BEPUL SEANS]" : '',
       isExclusiveActive ? "[TO'LIQ BAND (EKSKLYUZIV)]" : '',
       notes.trim(),
     ].filter(Boolean);
 
-    addSession({
-      clientName: clientName.trim(),
-      phone: phone.trim(),
-      guestsCount: Number(guestsCount),
-      isExclusive: isExclusiveActive,
-      isBonus: isBonusSession,
-      roomId: selectedRoomId,
-      roomName: selectedRoom ? selectedRoom.name : 'Sauna',
-      type: visitType,
-      durationHours: effectiveHours,
-      baseAmount: isBonusSession ? 0 : baseTariffPrice,
-      extraAmount: isBonusSession ? 0 : extraGuestPrice,
-      totalAmount: finalPrice,
-      paymentStatus: isBonusSession ? 'full' : paymentStatus,
-      depositAmount: paymentStatus === 'deposit' ? Number(depositAmount) : 0,
-      paymentMethod: isBonusSession ? 'cash' : paymentMethod,
-      notes: noteParts.join(' '),
-      bookingDate: visitType === 'booking' ? bookingDate : null,
-      bookingTime: visitType === 'booking' ? bookingTime : null,
-    });
+    try {
+      await addSession({
+        clientName: clientName.trim(),
+        phone: phone.trim(),
+        guestsCount: Number(guestsCount),
+        isExclusive: isExclusiveActive,
+        isBonus: isBonusSession,
+        isVip: durationOption === 'vip',
+        customPrice: isBonusSession ? 0 : customPrice !== '' ? Number(customPrice) : undefined,
+        discount: isBonusSession ? 0 : Number(discountAmount) || 0,
+        roomId: selectedRoomId,
+        roomName: selectedRoom ? selectedRoom.name : 'Sauna',
+        type: visitType,
+        durationHours: effectiveHours,
+        baseAmount: isBonusSession ? 0 : baseTariffPrice,
+        extraAmount: isBonusSession ? 0 : extraGuestPrice,
+        totalAmount: finalPrice,
+        paymentStatus: isBonusSession ? 'full' : paymentStatus,
+        depositAmount: paymentStatus === 'deposit' ? Number(depositAmount) : 0,
+        paymentMethod: isBonusSession ? 'cash' : paymentMethod,
+        notes: noteParts.join(' '),
+        bookingDate: visitType === 'booking' ? bookingDate : null,
+        bookingTime: visitType === 'booking' ? bookingTime : null,
+      });
 
-    if (isBonusSession) {
-      addLog(`🎉 DIQQAT: ${clientName.trim()} uchun 9-tashrif BONUS seansi rasmiylashtirildi (bepul).`);
+      if (isBonusSession) {
+        addLog(`🎉 DIQQAT: ${clientName.trim()} uchun 9-tashrif BONUS seansi rasmiylashtirildi (bepul).`);
+      }
+
+      setPhone('+998 ');
+      setClientName('');
+      setMatchedClient(null);
+      setPhoneSuggestions([]);
+      setIsSuggestionsOpen(false);
+      setNotes('');
+      setCustomPrice('');
+      setDiscountAmount(0);
+      setIsCapacityModalOpen(false);
+      setIsExclusive(false);
+      setIsBonusSession(false);
+      setShowBonusModal(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Buyurtmani ro'yxatdan o'tkazishda xatolik yuz berdi";
+      setSubmitError(msg);
+      setIsCapacityModalOpen(false);
+    } finally {
+      setIsRegistering(false);
     }
-
-    setPhone('+998 ');
-    setClientName('');
-    setMatchedClient(null);
-    setPhoneSuggestions([]);
-    setIsSuggestionsOpen(false);
-    setNotes('');
-    setCustomPrice('');
-    setDiscountAmount(0);
-    setIsCapacityModalOpen(false);
-    setIsExclusive(false);
-    setIsBonusSession(false);
-    setShowBonusModal(false);
   };
 
   const handleRegisterSubmit = (e: React.FormEvent) => {
@@ -352,16 +371,20 @@ export default function RegistrationView() {
   };
 
   const isSessionToday = (s: Session) => {
-    const todayDate = new Date().toISOString().split('T')[0];
-    if (s.completedAt) {
-      return s.completedAt.startsWith(todayDate);
-    }
-    if (s.endTime) {
-      return s.endTime.startsWith(todayDate);
-    }
-    if (s.startTime) {
-      return s.startTime.startsWith(todayDate);
-    }
+    const now = new Date();
+    const isSameLocalDay = (iso?: string | null) => {
+      if (!iso) return false;
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return false;
+      return (
+        d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate()
+      );
+    };
+    if (s.completedAt) return isSameLocalDay(s.completedAt);
+    if (s.endTime) return isSameLocalDay(s.endTime);
+    if (s.startTime) return isSameLocalDay(s.startTime);
     return s.bookingDate === 'Bugun';
   };
 
@@ -392,31 +415,12 @@ export default function RegistrationView() {
   const countBooking = sessions.filter((s) => s.status === 'booking').length;
   const countCompleted = sessions.filter((s) => s.status === 'completed' && isSessionToday(s)).length;
 
-  const isSmallRoom = (s: Session) =>
-    s.roomId === 'r1' || s.roomName?.toLowerCase().includes('kichik') || !s.roomId;
-  const isBigRoom = (s: Session) =>
-    s.roomId === 'r2' || s.roomName?.toLowerCase().includes('katta');
+  const doesSessionBelongToRoom = (s: Session, roomId: string, roomName: string) =>
+    s.roomId === roomId || (!s.roomId && s.roomName === roomName);
 
-  const smallRoomSessions = sortedSessions.filter(isSmallRoom);
-  const bigRoomSessions = sortedSessions.filter(isBigRoom);
-
-  const activeSmallSessions = sessions.filter(
-    (s) => isSmallRoom(s) && (s.status === 'active' || s.status === 'overtime')
+  const unmatchedSessions = sortedSessions.filter(
+    (s) => !rooms.some((r) => doesSessionBelongToRoom(s, r.id, r.name))
   );
-  const hasSmallExclusive = activeSmallSessions.some((s) => s.isExclusive);
-  const smallOcc = hasSmallExclusive
-    ? 7
-    : activeSmallSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
-  const smallRem = Math.max(0, 7 - smallOcc);
-
-  const activeBigSessions = sessions.filter(
-    (s) => isBigRoom(s) && (s.status === 'active' || s.status === 'overtime')
-  );
-  const hasBigExclusive = activeBigSessions.some((s) => s.isExclusive);
-  const bigOcc = hasBigExclusive
-    ? 30
-    : activeBigSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
-  const bigRem = Math.max(0, 30 - bigOcc);
 
   const renderSessionCard = (session: Session) => {
     const timer = getTimerDetails(session);
@@ -425,7 +429,8 @@ export default function RegistrationView() {
     const isActive = session.status === 'active';
     const isBooking = session.status === 'booking';
     const isCompleted = session.status === 'completed';
-    const isSmall = isSmallRoom(session);
+    const roomIdx = rooms.findIndex((r) => doesSessionBelongToRoom(session, r.id, r.name));
+    const isSmall = roomIdx === -1 ? true : roomIdx % 2 === 0;
 
     let cardStyle =
       'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800';
@@ -1257,10 +1262,17 @@ export default function RegistrationView() {
               />
             </div>
 
+            {submitError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{submitError}</span>
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={Boolean(roomHasActiveExclusive)}
-              className={`w-full py-3 rounded-xl font-black text-sm text-white shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 ${
+              disabled={Boolean(roomHasActiveExclusive) || isRegistering}
+              className={`w-full py-3 rounded-xl font-black text-sm text-white shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed ${
                 roomHasActiveExclusive
                   ? 'bg-slate-400 dark:bg-slate-700 cursor-not-allowed opacity-60 shadow-none'
                   : visitType === 'instant'
@@ -1301,17 +1313,35 @@ export default function RegistrationView() {
                 </p>
               </div>
 
-              <div className="relative min-w-[200px]">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t.searchPlaceholder}
-                  className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
-                />
+              <div className="flex items-center gap-2">
+                <div className="relative min-w-[200px]">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t.searchPlaceholder}
+                    className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => refreshOrders()}
+                  disabled={isOrdersLoading}
+                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
+                  title="Ro'yxatni serverdan yangilash"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isOrdersLoading ? 'animate-spin text-sky-500' : ''}`} />
+                </button>
               </div>
             </div>
+
+            {ordersError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{ordersError}</span>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs font-semibold">
               <button
@@ -1385,120 +1415,111 @@ export default function RegistrationView() {
               </div>
             )}
 
-            {/* 2 Ta Ustunli Saunalar Ko'rinishi (Kichik sauna va Katta sauna) */}
+            {/* Dinamik Saunalar Ustunlari */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-              {/* 1-Ustun: Kichik sauna (7 kishilik) */}
-              <div className="space-y-3">
-                <div className="p-3 rounded-2xl bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/80 flex items-center justify-between shadow-xs">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-sky-500 text-white flex items-center justify-center text-sm shadow-xs flex-shrink-0">
-                      🧖‍♂️
+              {rooms.map((room, idx) => {
+                const roomSessions = sortedSessions.filter((s) =>
+                  doesSessionBelongToRoom(s, room.id, room.name)
+                );
+                const activeRoomSessions = sessions.filter(
+                  (s) =>
+                    doesSessionBelongToRoom(s, room.id, room.name) &&
+                    (s.status === 'active' || s.status === 'overtime')
+                );
+                const hasRoomExclusive = activeRoomSessions.some((s) => s.isExclusive);
+                const roomOcc = hasRoomExclusive
+                  ? room.capacity
+                  : activeRoomSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
+                const roomRem = Math.max(0, room.capacity - roomOcc);
+                const isFirst = idx % 2 === 0;
+
+                return (
+                  <div key={room.id} className="space-y-3">
+                    <div
+                      className={`p-3 rounded-2xl border flex items-center justify-between shadow-xs ${
+                        isFirst
+                          ? 'bg-sky-50/80 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/80'
+                          : 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/80'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-xl text-white flex items-center justify-center text-sm shadow-xs flex-shrink-0 ${
+                            isFirst ? 'bg-sky-500' : 'bg-indigo-600'
+                          }`}
+                        >
+                          {isFirst ? '🧖‍♂️' : '🏊‍♂️'}
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-extrabold text-xs text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+                            <span className="truncate">{room.name}</span>
+                            <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 font-normal flex-shrink-0">
+                              ({room.capacity} kishilik)
+                            </span>
+                          </h3>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            {room.capacity <= 10
+                              ? 'Ixcham guruhlar davrasi'
+                              : 'Katta jamoalar va guruhlar'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex-shrink-0">
+                        {hasRoomExclusive ? (
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-500 text-white flex items-center gap-1 shadow-xs">
+                            <Lock className="w-2.5 h-2.5" />
+                            Eksklyuziv
+                          </span>
+                        ) : roomOcc === 0 ? (
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            Bo'sh (0/{room.capacity})
+                          </span>
+                        ) : roomRem > 0 ? (
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-700 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                            {roomOcc}/{room.capacity} (Yana {roomRem} ta)
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 dark:border-rose-800 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                            To'liq ({roomOcc}/{room.capacity})
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="font-extrabold text-xs text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
-                        <span>Kichik sauna</span>
-                        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 font-normal">(7 kishilik)</span>
-                      </h3>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                        Ixcham guruhlar davrasi
-                      </p>
+
+                    <div className="space-y-3">
+                      {roomSessions.length === 0 ? (
+                        <div className="p-6 text-center bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 text-xs space-y-1">
+                          <span className="text-xl block">{isFirst ? '🧖‍♂️' : '🏊‍♂️'}</span>
+                          <p className="font-semibold text-slate-600 dark:text-slate-400">
+                            {room.name}da seans yo'q
+                          </p>
+                          <p className="text-[10px] text-slate-400">
+                            Bu filtr bo'yicha mijoz topilmadi
+                          </p>
+                        </div>
+                      ) : (
+                        roomSessions.map(renderSessionCard)
+                      )}
                     </div>
                   </div>
-
-                  <div className="flex-shrink-0">
-                    {hasSmallExclusive ? (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-500 text-white flex items-center gap-1 shadow-xs">
-                        <Lock className="w-2.5 h-2.5" />
-                        Eksklyuziv
-                      </span>
-                    ) : smallOcc === 0 ? (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        Bo'sh (0/7)
-                      </span>
-                    ) : smallRem > 0 ? (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-700 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                        {smallOcc}/7 (Yana {smallRem} ta)
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 dark:border-rose-800 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                        To'liq (7/7)
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  {smallRoomSessions.length === 0 ? (
-                    <div className="p-6 text-center bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 text-xs space-y-1">
-                      <span className="text-xl block">🧖‍♂️</span>
-                      <p className="font-semibold text-slate-600 dark:text-slate-400">Kichik saunada seans yo'q</p>
-                      <p className="text-[10px] text-slate-400">Bu filtr bo'yicha mijoz topilmadi</p>
-                    </div>
-                  ) : (
-                    smallRoomSessions.map(renderSessionCard)
-                  )}
-                </div>
-              </div>
-
-              {/* 2-Ustun: Katta sauna (30 kishilik) */}
-              <div className="space-y-3">
-                <div className="p-3 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/80 flex items-center justify-between shadow-xs">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-sm shadow-xs flex-shrink-0">
-                      🏊‍♂️
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="font-extrabold text-xs text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
-                        <span>Katta sauna</span>
-                        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 font-normal">(30 kishilik)</span>
-                      </h3>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                        Katta jamoalar va guruhlar
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex-shrink-0">
-                    {hasBigExclusive ? (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-500 text-white flex items-center gap-1 shadow-xs">
-                        <Lock className="w-2.5 h-2.5" />
-                        Eksklyuziv
-                      </span>
-                    ) : bigOcc === 0 ? (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        Bo'sh (0/30)
-                      </span>
-                    ) : bigRem > 0 ? (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-700 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                        {bigOcc}/30 (Yana {bigRem} ta)
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 dark:border-rose-800 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                        To'liq (30/30)
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  {bigRoomSessions.length === 0 ? (
-                    <div className="p-6 text-center bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 text-xs space-y-1">
-                      <span className="text-xl block">🏊‍♂️</span>
-                      <p className="font-semibold text-slate-600 dark:text-slate-400">Katta saunada seans yo'q</p>
-                      <p className="text-[10px] text-slate-400">Bu filtr bo'yicha mijoz topilmadi</p>
-                    </div>
-                  ) : (
-                    bigRoomSessions.map(renderSessionCard)
-                  )}
-                </div>
-              </div>
+                );
+              })}
             </div>
+
+            {unmatchedSessions.length > 0 && (
+              <div className="space-y-3 pt-2">
+                <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Boshqa buyurtmalar ({unmatchedSessions.length})
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                  {unmatchedSessions.map(renderSessionCard)}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
