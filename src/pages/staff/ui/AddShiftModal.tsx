@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { calculateShiftHours, calculateShiftBreakdown, formatSum, getCurrentDateString } from '@/shared/utils/dateUtils';
+import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import {
   X,
   Clock,
@@ -314,13 +315,11 @@ export default function AddShiftModal({
                   Kassirdan olingan pul / Avans (so'm)
                 </span>
               </label>
-              <input
-                type="number"
-                step="5000"
-                min="0"
+              <FormattedNumberInput
+                allowEmpty
                 value={cashAdvance}
-                onChange={(e) => setCashAdvance(e.target.value)}
-                placeholder="100000"
+                onValueChange={(num, fmt) => setCashAdvance(fmt ? String(num) : '')}
+                placeholder="100 000"
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <div className="flex items-center gap-2 mt-1.5">

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useApp, useAuth } from '@/app/providers';
 import { cashierApi } from '@/shared/api';
-import { formatTime24 } from '@/shared/utils/dateUtils';
+import { formatTime24, formatSum } from '@/shared/utils/dateUtils';
+import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import { downloadCsv } from '@/shared/utils/exportUtils';
 import {
   Wallet,
@@ -125,7 +126,7 @@ export default function CashierView() {
             </div>
           </div>
           <div className="mt-2 font-mono font-black text-2xl text-slate-900 dark:text-white">
-            {totalRevenue.toLocaleString()} <span className="text-xs font-medium text-slate-400">UZS</span>
+            {formatSum(totalRevenue)} <span className="text-xs font-medium text-slate-400">UZS</span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1">Bugungi jami savdo</div>
         </div>
@@ -138,7 +139,7 @@ export default function CashierView() {
             </div>
           </div>
           <div className="mt-2 font-mono font-black text-2xl text-rose-500">
-            -{totalExpenses.toLocaleString()} <span className="text-xs font-medium text-slate-400">UZS</span>
+            -{formatSum(totalExpenses)} <span className="text-xs font-medium text-slate-400">UZS</span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1">{expenses.length} ta chiqim qayd etildi</div>
         </div>
@@ -149,7 +150,7 @@ export default function CashierView() {
             <Sparkles className="w-4 h-4 text-amber-300" />
           </div>
           <div className="mt-2 font-mono font-black text-2xl">
-            {netProfit.toLocaleString()} <span className="text-xs font-medium text-sky-200">UZS</span>
+            {formatSum(netProfit)} <span className="text-xs font-medium text-sky-200">UZS</span>
           </div>
           <div className="text-[11px] text-sky-100 mt-1">Tushum - Chiqimlar</div>
         </div>
@@ -169,7 +170,7 @@ export default function CashierView() {
               <div>
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Naqd pul</span>
                 <div className="font-mono font-extrabold text-sm text-slate-900 dark:text-white">
-                  {cashRevenue.toLocaleString()} UZS
+                  {formatSum(cashRevenue)} UZS
                 </div>
               </div>
             </div>
@@ -184,7 +185,7 @@ export default function CashierView() {
               <div>
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Plastik karta</span>
                 <div className="font-mono font-extrabold text-sm text-slate-900 dark:text-white">
-                  {cardRevenue.toLocaleString()} UZS
+                  {formatSum(cardRevenue)} UZS
                 </div>
               </div>
             </div>
@@ -199,7 +200,7 @@ export default function CashierView() {
               <div>
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Click / Payme / QR</span>
                 <div className="font-mono font-extrabold text-sm text-slate-900 dark:text-white">
-                  {qrRevenue.toLocaleString()} UZS
+                  {formatSum(qrRevenue)} UZS
                 </div>
               </div>
             </div>
@@ -215,7 +216,7 @@ export default function CashierView() {
             <span>Bugungi Xarajatlar Tarixi (Chiqimlar)</span>
           </h3>
           <span className="text-xs font-mono font-bold text-rose-500">
-            Jami: -{totalExpenses.toLocaleString()} UZS
+            Jami: -{formatSum(totalExpenses)} UZS
           </span>
         </div>
 
@@ -240,7 +241,7 @@ export default function CashierView() {
                   <td className="py-3 px-3 text-slate-600 dark:text-slate-400">{exp.note}</td>
                   <td className="py-3 px-3 text-slate-500">{exp.author}</td>
                   <td className="py-3 px-3 text-right font-mono font-bold text-rose-500">
-                    -{exp.amount.toLocaleString()} UZS
+                    -{formatSum(exp.amount)} UZS
                   </td>
                 </tr>
               ))}
@@ -274,11 +275,11 @@ export default function CashierView() {
 
               <div>
                 <label className="font-semibold block mb-1">Summasi (UZS):</label>
-                <input
-                  type="number"
+                <FormattedNumberInput
+                  allowEmpty
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="100000"
+                  onValueChange={(num, fmt) => setAmount(fmt ? String(num) : '')}
+                  placeholder="100 000"
                   required
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm"
                 />

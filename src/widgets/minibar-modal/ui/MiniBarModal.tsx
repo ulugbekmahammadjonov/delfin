@@ -1,6 +1,7 @@
+import { formatSum } from '@/shared/utils/dateUtils';
 import React, { useState } from 'react';
 import { useApp } from '@/app/providers/AppContext';
-import { X, Plus, Minus, ShoppingBag, Check } from 'lucide-react';
+import { X, Plus, Minus, ShoppingBag, Check, Loader2 } from 'lucide-react';
 
 export default function MiniBarModal() {
   const {
@@ -12,6 +13,7 @@ export default function MiniBarModal() {
 
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [search, setSearch] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   if (!activeBarOrderSession) return null;
 
@@ -23,12 +25,15 @@ export default function MiniBarModal() {
     setQuantities({ ...quantities, [prodId]: next });
   };
 
-  const handleApplyOrder = () => {
-    Object.entries(quantities).forEach(([prodId, qty]) => {
-      if (qty > 0) {
+  const handleApplyOrder = async () => {
+    const itemsToAdd = Object.entries(quantities).filter(([, qty]) => qty > 0);
+    if (itemsToAdd.length === 0 || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      for (const [prodId, qty] of itemsToAdd) {
         const prod = products.find((p) => p.id === prodId);
         if (prod) {
-          addBarOrderToSession(session.id, {
+          await addBarOrderToSession(session.id, {
             productId: prod.id,
             name: prod.name,
             price: prod.price,
@@ -36,10 +41,11 @@ export default function MiniBarModal() {
           });
         }
       }
-    });
-
-    setActiveBarOrderSession(null);
-    setQuantities({});
+      setActiveBarOrderSession(null);
+      setQuantities({});
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const filteredProducts = products.filter((p) =>
@@ -99,7 +105,7 @@ export default function MiniBarModal() {
                     </h4>
                     <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                       <span className="font-mono text-sky-600 dark:text-sky-400 font-bold">
-                        {prod.price.toLocaleString()} UZS
+                        {formatSum(prod.price)} UZS
                       </span>
                       <span>•</span>
                       <span className={prod.stock <= 10 ? 'text-rose-500 font-semibold' : ''}>
@@ -137,23 +143,33 @@ export default function MiniBarModal() {
           <div>
             <div className="text-[11px] text-slate-500">Qo'shilayotgan summa:</div>
             <div className="font-mono font-extrabold text-base text-sky-600 dark:text-sky-400">
-              {selectedTotal.toLocaleString()} UZS
+              {formatSum(selectedTotal)} UZS
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button
+              disabled={isSubmitting}
               onClick={() => setActiveBarOrderSession(null)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600"
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 disabled:opacity-50"
             >
               Bekor qilish
             </button>
             <button
-              disabled={selectedTotal <= 0}
+              disabled={selectedTotal <= 0 || isSubmitting}
               onClick={handleApplyOrder}
               className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-cyan-600 to-sky-600 hover:from-cyan-500 hover:to-sky-500 disabled:opacity-40 shadow-md flex items-center gap-1.5 transition-all"
             >
-              <Check className="w-4 h-4" />
-              <span>Hisobga qo'shish</span>
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Qo'shilmoqda...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>Hisobga qo'shish</span>
+                </>
+              )}
             </button>
           </div>
         </div>

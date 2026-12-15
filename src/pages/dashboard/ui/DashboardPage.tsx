@@ -1,3 +1,4 @@
+import { formatSum } from '@/shared/utils/dateUtils';
 import React, { useState, useEffect } from 'react';
 import { useApp, useAuth } from '@/app/providers';
 import { orderApi } from '@/shared/api';
@@ -380,7 +381,7 @@ export default function DashboardView() {
           </div>
           <div className="mt-2">
             <div className="text-2xl font-black text-slate-900 dark:text-white font-mono tracking-tight">
-              {currentData.revenue.toLocaleString()}{' '}
+              {formatSum(currentData.revenue)}{' '}
               <span className="text-xs font-medium text-slate-400">UZS</span>
             </div>
             <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1">
@@ -403,10 +404,10 @@ export default function DashboardView() {
           </div>
           <div className="mt-2">
             <div className="text-2xl font-black text-slate-900 dark:text-white font-mono tracking-tight">
-              {currentData.guestsCount.toLocaleString()} <span className="text-xs font-medium text-slate-400">ta mijoz</span>
+              {formatSum(currentData.guestsCount)} <span className="text-xs font-medium text-slate-400">ta mijoz</span>
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
-              <span>{currentData.groupsCount.toLocaleString()} {"ta guruh"} qabul qilindi</span>
+              <span>{formatSum(currentData.groupsCount)} {"ta guruh"} qabul qilindi</span>
             </div>
           </div>
         </div>
@@ -554,7 +555,7 @@ export default function DashboardView() {
                     color: '#fff',
                     fontSize: '12px',
                   }}
-                  formatter={(val: any) => `${Number(val).toLocaleString()} UZS`}
+                  formatter={(val: any) => `${formatSum(Number(val))} UZS`}
                 />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                 <Area
@@ -649,7 +650,7 @@ export default function DashboardView() {
                       {client.visitsCount} marta
                     </td>
                     <td className="py-3 px-3 font-mono font-extrabold text-slate-800 dark:text-slate-100">
-                      {client.totalSpent.toLocaleString()} UZS
+                      {formatSum(client.totalSpent)} UZS
                     </td>
                     <td className="py-3 px-3">
                       <span className="px-2 py-0.5 rounded-full font-semibold text-[10px] bg-purple-100 text-purple-700 dark:bg-purple-950/80 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
@@ -807,7 +808,7 @@ export default function DashboardView() {
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-slate-500 dark:text-slate-400">
-                      {data.amount.toLocaleString()} UZS
+                      {formatSum(data.amount)} UZS
                     </span>
                     <span className="font-bold font-mono text-slate-900 dark:text-white">
                       {data.percent}%
@@ -827,7 +828,7 @@ export default function DashboardView() {
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
             <span>Jami hisoblangan aylanma ({currentData.label}):</span>
             <span className="font-mono font-bold text-slate-900 dark:text-white text-sm">
-              {currentData.totalTurnover.toLocaleString()} UZS
+              {formatSum(currentData.totalTurnover)} UZS
             </span>
           </div>
         </div>

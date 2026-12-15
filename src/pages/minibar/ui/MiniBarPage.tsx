@@ -1,3 +1,5 @@
+import { formatSum } from '@/shared/utils/dateUtils';
+import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import React, { useState } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { Product } from '@/shared/types';
@@ -138,7 +140,7 @@ export default function MiniBarView() {
                   {prod.name}
                 </h3>
                 <div className="mt-1 font-mono font-extrabold text-base text-sky-600 dark:text-sky-400">
-                  {prod.price.toLocaleString()} UZS
+                  {formatSum(prod.price)} UZS
                 </div>
               </div>
 
@@ -225,11 +227,11 @@ export default function MiniBarView() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="font-semibold block mb-1">Sotuv narxi (UZS):</label>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
+                    allowEmpty
                     value={newPrice}
-                    onChange={(e) => setNewPrice(e.target.value)}
-                    placeholder="25000"
+                    onValueChange={(num, fmt) => setNewPrice(fmt ? String(num) : '')}
+                    placeholder="25 000"
                     required
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono"
                   />

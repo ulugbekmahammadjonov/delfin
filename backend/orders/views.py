@@ -183,7 +183,7 @@ class OrderExtendView(APIView):
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
         extra_minutes = int(request.data.get('extra_minutes', 30)) if request.data else 30
-        base_end = max(timezone.now(), order.end_datatime or timezone.now())
+        base_end = order.end_datatime or timezone.now()
         order.end_datatime = base_end + timedelta(minutes=extra_minutes)
         order.duration_hours = round(order.duration_hours + (extra_minutes / 60.0), 2)
         order.status = 'active'

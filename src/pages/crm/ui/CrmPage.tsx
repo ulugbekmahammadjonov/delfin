@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { Client, ClientVisit } from '@/shared/types';
-import { formatTime24 } from '@/shared/utils/dateUtils';
+import { formatTime24, formatSum } from '@/shared/utils/dateUtils';
 import {
   Users,
   Award,
@@ -210,7 +210,7 @@ export default function CrmView() {
             {debtorsCount} nafar
           </span>
           <span className="text-[10px] text-rose-600 dark:text-rose-400 font-bold font-mono truncate block">
-            {totalDebtSum.toLocaleString()} UZS
+            {formatSum(totalDebtSum)} UZS
           </span>
         </div>
 
@@ -499,7 +499,7 @@ export default function CrmView() {
 
                       {/* Total Spent */}
                       <td className="py-3.5 px-4 font-mono font-bold text-slate-800 dark:text-slate-200">
-                        {client.totalSpent.toLocaleString()} UZS
+                        {formatSum(client.totalSpent)} UZS
                       </td>
 
                       {/* Bonus (9-tashrif loyallik) */}
@@ -539,7 +539,7 @@ export default function CrmView() {
                         {hasDebt ? (
                           <span className="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 font-bold flex items-center gap-1 w-max">
                             <AlertTriangle className="w-3 h-3 text-rose-600" />
-                            {client.debtAmount?.toLocaleString()} UZS
+                            {formatSum(client.debtAmount)} UZS
                           </span>
                         ) : (
                           <span className="text-slate-400 text-[11px]">Qarzi yo'q</span>
@@ -694,7 +694,7 @@ export default function CrmView() {
                     <span>Mijozning to'lanmagan qarzdorligi mavjud:</span>
                   </div>
                   <span className="font-mono font-black text-sm text-rose-600 dark:text-rose-400">
-                    {detailClient.debtAmount?.toLocaleString()} UZS
+                    {formatSum(detailClient.debtAmount)} UZS
                   </span>
                 </div>
               )}
@@ -711,7 +711,7 @@ export default function CrmView() {
                 <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
                   <span className="text-[10px] text-slate-400 font-semibold block">Jami Xarid</span>
                   <span className="text-base font-black text-slate-800 dark:text-slate-100 font-mono mt-0.5 block">
-                    {detailClient.totalSpent.toLocaleString()} UZS
+                    {formatSum(detailClient.totalSpent)} UZS
                   </span>
                 </div>
 
@@ -737,7 +737,7 @@ export default function CrmView() {
                         : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
-                    {(detailClient.debtAmount || 0) > 0 ? `${detailClient.debtAmount?.toLocaleString()} UZS` : 'Qarzi yo\'q'}
+                    {(detailClient.debtAmount || 0) > 0 ? `${formatSum(detailClient.debtAmount)} UZS` : 'Qarzi yo\'q'}
                   </span>
                 </div>
               </div>
@@ -839,7 +839,7 @@ export default function CrmView() {
                               <td className="py-2.5 px-3 text-center font-bold text-sky-600">{visit.guestsCount} kishi</td>
                               <td className="py-2.5 px-3 whitespace-nowrap">{visit.durationHours} soat</td>
                               <td className="py-2.5 px-3 font-mono font-bold whitespace-nowrap">
-                                {visit.totalAmount.toLocaleString()} UZS
+                                {formatSum(visit.totalAmount)} UZS
                               </td>
                               <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                                 {visit.paymentMethod}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { Printer, X } from 'lucide-react';
-import { formatDateTime24 } from '@/shared/utils/dateUtils';
+import { formatDateTime24, formatSum } from '@/shared/utils/dateUtils';
 
 export default function ReceiptModal() {
   const { activeReceiptSession, setActiveReceiptSession } = useApp();
@@ -71,13 +71,13 @@ export default function ReceiptModal() {
           <div className="border-t border-dashed border-slate-300 dark:border-slate-700 pt-2 space-y-1.5">
             <div className="flex justify-between font-semibold">
               <span>Sauna xizmati:</span>
-              <span>{session.baseAmount.toLocaleString()} UZS</span>
+              <span>{formatSum(session.baseAmount)} UZS</span>
             </div>
 
             {session.extraAmount > 0 && (
               <div className="flex justify-between text-slate-500">
                 <span>Qo'shimcha odam:</span>
-                <span>+{session.extraAmount.toLocaleString()} UZS</span>
+                <span>+{formatSum(session.extraAmount)} UZS</span>
               </div>
             )}
 
@@ -89,7 +89,7 @@ export default function ReceiptModal() {
                     <span>
                       {item.name} ({item.quantity}x)
                     </span>
-                    <span>{(item.price * item.quantity).toLocaleString()} UZS</span>
+                    <span>{formatSum(item.price * item.quantity)} UZS</span>
                   </div>
                 ))}
               </div>
@@ -105,7 +105,7 @@ export default function ReceiptModal() {
             )}
             <div className="flex justify-between text-sm font-extrabold text-slate-900 dark:text-white">
               <span>JAMI TO'LOV:</span>
-              <span>{session.totalAmount.toLocaleString()} UZS</span>
+              <span>{formatSum(session.totalAmount)} UZS</span>
             </div>
             <div className="flex justify-between text-[11px] text-slate-500">
               <span>To'lov usuli:</span>

@@ -201,6 +201,22 @@ export const formatSum = (amount: number | null | undefined): string => {
     .replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 };
 
+/**
+ * Input uchun raqamni 3 xonadan bo'shliq bilan formatlash ("1234456" -> "1 234 456")
+ */
+export const formatNumberInput = (val: string | number | null | undefined): string => {
+  if (val === null || val === undefined) return '';
+  const digits = String(val).replace(/\D/g, '');
+  if (!digits) return '';
+  const normalized = String(Number(digits));
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+};
+
+export const parseFormattedNumber = (val: string): number => {
+  const digits = val.replace(/\D/g, '');
+  return digits ? Number(digits) : 0;
+};
+
 export const getCurrentDateString = (): string => {
   const now = new Date();
   const year = now.getFullYear();

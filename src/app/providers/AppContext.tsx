@@ -47,7 +47,7 @@ import {
   StaffBonusConfig,
 } from '@/shared/types';
 import { soundManager } from '@/shared/utils/audio';
-import { formatTime24, calculateShiftHours, calculateShiftBreakdown } from '@/shared/utils/dateUtils';
+import { formatTime24, calculateShiftHours, calculateShiftBreakdown, formatSum } from '@/shared/utils/dateUtils';
 
 const AppContext = createContext<AppContextType | null>(null);
 
@@ -146,7 +146,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
   const [rooms, setRooms] = useState<Room[]>(() => {
     const loaded = loadLocal<Room[]>('rooms', []);
-    if (loaded && loaded.length === 2 && loaded.every((r) => r.id === 'r1' || r.id === 'r2')) {
+    if (loaded && loaded.length > 0) {
       return loaded.map((r) => {
         const updatedName = r.name ? r.name.replace(/zal/gi, 'sauna').replace(/xona/gi, 'sauna') : r.name;
         return {
@@ -156,7 +156,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       });
     }
-    return getFreshRooms();
+    return isAuthenticated || localStorage.getItem('delfin_access_token') ? [] : getFreshRooms();
   });
   const [clients, setClients] = useState<Client[]>(() => {
     const loaded = loadLocal<Client[]>('clients', []);
@@ -176,15 +176,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const [products, setProducts] = useState<Product[]>(() => loadLocal('products', initialProducts));
   const [sessions, setSessions] = useState<Session[]>(() => {
-    const loaded = loadLocal<Session[]>('sessions', []);
-    if (loaded && loaded.length > 0 && loaded.every((s) => s.roomId === 'r1' || s.roomId === 'r2')) {
-      return loaded.map((s) => ({
-        ...s,
-        roomName: s.roomName ? s.roomName.replace(/zal/gi, 'sauna').replace(/xona/gi, 'sauna') : 'Sauna',
-        barOrders: Array.isArray(s.barOrders) ? s.barOrders : [],
-      }));
+    const hasSavedSessions = localStorage.getItem('delfin_sessions') !== null;
+    if (hasSavedSessions) {
+      const loaded = loadLocal<Session[]>('sessions', []);
+      return Array.isArray(loaded)
+        ? loaded.map((s) => ({
+            ...s,
+            roomName: s.roomName ? s.roomName.replace(/zal/gi, 'sauna').replace(/xona/gi, 'sauna') : 'Sauna',
+            barOrders: Array.isArray(s.barOrders) ? s.barOrders : [],
+          }))
+        : [];
     }
-    return getFreshSessions();
+    return isAuthenticated || localStorage.getItem('delfin_access_token') ? [] : getFreshSessions();
   });
   const [expenses, setExpenses] = useState<Expense[]>(() => loadLocal('expenses', initialExpenses));
   const [actionLogs, setActionLogs] = useState<ActionLog[]>(() => loadLocal('actionLogs', initialActionLogs));
@@ -377,7 +380,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     }
     soundManager.playSuccess();
-    addLog(`Yangi mahsulot omborga qo'shildi: ${prodData.name} (${prodData.stock} ta, narxi: ${prodData.price.toLocaleString()} UZS)`);
+    addLog(`Yangi mahsulot omborga qo'shildi: ${prodData.name} (${prodData.stock} ta, narxi: ${formatSum(prodData.price)} UZS)`);
   };
 
   const updateProductStock = async (prodId: string, delta: number) => {
@@ -499,7 +502,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addLog(
         sessionData.type === 'booking'
           ? `Oldindan bron qilindi: ${sessionData.roomName} (${sessionData.clientName}, kelish: ${sessionData.bookingDate} ${sessionData.bookingTime})`
-          : `Yangi seans boshlandi: ${sessionData.roomName} (${sessionData.clientName}, ${duration} soat, ${sessionData.totalAmount?.toLocaleString()} so'm)`
+          : `Yangi seans boshlandi: ${sessionData.roomName} (${sessionData.clientName}, ${duration} soat, ${formatSum(sessionData.totalAmount)} so'm)`
       );
       return;
     }
@@ -562,7 +565,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     soundManager.playSuccess();
     addLog(
       sessionData.type === 'instant'
-        ? `Yangi seans boshlandi: ${sessionData.roomName} (${sessionData.clientName}, ${duration} soat, ${sessionData.totalAmount?.toLocaleString()} so'm)`
+        ? `Yangi seans boshlandi: ${sessionData.roomName} (${sessionData.clientName}, ${duration} soat, ${formatSum(sessionData.totalAmount)} so'm)`
         : `Oldindan bron qilindi: ${sessionData.roomName} (${sessionData.clientName}, kelish: ${sessionData.bookingDate} ${sessionData.bookingTime})`
     );
 
@@ -684,7 +687,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isServerOrder) {
       setOrdersError(null);
       try {
-        await orderApi.extend(sessionId);
+        await orderApi.extend(sessionId, extraMinutes);
         await Promise.all([refreshOrders(), refreshRooms()]);
         soundManager.playSuccess();
         addLog(`Seans uzaytirildi (API ID: ${sessionId})`);
@@ -700,7 +703,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       prev.map((s) => {
         if (s.id !== sessionId) return s;
         const currentEnd = s.endTime ? new Date(s.endTime).getTime() : Date.now();
-        const newEndTime = new Date(Math.max(Date.now(), currentEnd) + extraMinutes * 60000).toISOString();
+        const newEndTime = new Date(currentEnd + extraMinutes * 60000).toISOString();
         const extraHours = extraMinutes / 60;
         const addedCost = Math.round((tariffs.hour1 / 1) * extraHours);
 
@@ -1029,7 +1032,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }).catch(() => {});
     }
-    addLog(`Xarajat kiritildi: ${newExp.category} - ${newExp.amount.toLocaleString()} so'm (${newExp.note})`);
+    addLog(`Xarajat kiritildi: ${newExp.category} - ${formatSum(newExp.amount)} so'm (${newExp.note})`);
     soundManager.playSuccess();
   };
 
@@ -1040,7 +1043,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isAuthenticated) {
       settingsApi.updatePayroll({ defaultHourlyRate: rate }).catch(() => {});
     }
-    addLog(`Xodimlarning soatlik stavkasi yangilandi: ${rate.toLocaleString()} so'm/soat`);
+    addLog(`Xodimlarning soatlik stavkasi yangilandi: ${formatSum(rate)} so'm/soat`);
     soundManager.playSuccess();
   };
 
@@ -1050,7 +1053,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isAuthenticated) {
       settingsApi.updatePayroll({ bonusConfig: config }).catch(() => {});
     }
-    addLog(`Super Admin tomonidan xodimlarning bonus stavkasi yangilandi (${config.startTime}-${config.endTime}: ${config.bonusHourlyRate.toLocaleString()} so'm/soat)`);
+    addLog(`Super Admin tomonidan xodimlarning bonus stavkasi yangilandi (${config.startTime}-${config.endTime}: ${formatSum(config.bonusHourlyRate)} so'm/soat)`);
     soundManager.playSuccess();
   };
 
@@ -1138,7 +1141,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }).catch(() => {});
     }
-    addLog(`Xodim smenasi qayd etildi: ${shiftData.employeeName} (${shiftData.date}, ${breakdown.netHours} soat: ${breakdown.regularHours}h kunduzgi, ${breakdown.bonusHours}h bonus, ${earned.toLocaleString()} so'm)`);
+    addLog(`Xodim smenasi qayd etildi: ${shiftData.employeeName} (${shiftData.date}, ${breakdown.netHours} soat: ${breakdown.regularHours}h kunduzgi, ${breakdown.bonusHours}h bonus, ${formatSum(earned)} so'm)`);
     soundManager.playSuccess();
 
     if (advance > 0 && syncToCashier) {

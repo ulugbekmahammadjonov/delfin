@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { Client, Session, PaymentStatus, PaymentMethod, SessionType } from '@/shared/types';
-import { formatTime24 } from '@/shared/utils/dateUtils';
+import { formatTime24, formatSum } from '@/shared/utils/dateUtils';
+import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import { EditBookingModal } from '@/features/booking';
 import {
   Timer,
@@ -22,6 +23,7 @@ import {
   X,
   Pencil,
   RefreshCw,
+  Loader2,
 } from 'lucide-react';
 
 export default function RegistrationView() {
@@ -72,17 +74,43 @@ export default function RegistrationView() {
 
   const [activeTab, setActiveTab] = useState<string>('all');
   const [selectedRoomFilter, setSelectedRoomFilter] = useState<string>('all');
+  const hasInitializedRoomFilter = useRef<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isRegModalOpen, setIsRegModalOpen] = useState<boolean>(false);
   const [isRegistering, setIsRegistering] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [rowActionLoading, setRowActionLoading] = useState<Record<string, string>>({});
+
+  const runRowAction = async (sessionId: string, actionKey: string, fn: () => Promise<void> | void) => {
+    setRowActionLoading((prev) => ({ ...prev, [sessionId]: actionKey }));
+    try {
+      await fn();
+    } finally {
+      setRowActionLoading((prev) => {
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
+    }
+  };
 
   useEffect(() => {
-    if ((!selectedRoomId || !rooms.some((r) => r.id === selectedRoomId)) && rooms.length > 0) {
-      const freeRoom = rooms.find((r) => r.status === 'free') || rooms[0];
-      setSelectedRoomId(freeRoom.id);
+    if (rooms.length === 0) return;
+    const kichikRoom =
+      rooms.find((r) => r.name.toLowerCase().includes('kichik')) || rooms[0];
+
+    if (!selectedRoomId || !rooms.some((r) => r.id === selectedRoomId)) {
+      setSelectedRoomId(kichikRoom.id);
     }
-  }, [rooms, selectedRoomId]);
+
+    if (
+      !hasInitializedRoomFilter.current ||
+      (selectedRoomFilter !== 'all' && !rooms.some((r) => r.id === selectedRoomFilter))
+    ) {
+      setSelectedRoomFilter(kichikRoom.id);
+      hasInitializedRoomFilter.current = true;
+    }
+  }, [rooms, selectedRoomId, selectedRoomFilter]);
 
   // Uzbek Phone Formatter: +998 XX XXX XX XX (max 9 digits after 998)
   const formatUzbekPhone = (input: string): string => {
@@ -239,6 +267,8 @@ export default function RegistrationView() {
 
   const executeAddSession = async () => {
     setSubmitError(null);
+    setIsCapacityModalOpen(false);
+    setIsRegModalOpen(false);
     setIsRegistering(true);
     const noteParts = [
       isBonusSession ? "[9-TASHRIF BONUSI - BEPUL SEANS]" : '',
@@ -292,6 +322,7 @@ export default function RegistrationView() {
       const msg = err instanceof Error ? err.message : "Buyurtmani ro'yxatdan o'tkazishda xatolik yuz berdi";
       setSubmitError(msg);
       setIsCapacityModalOpen(false);
+      setIsRegModalOpen(true);
     } finally {
       setIsRegistering(false);
     }
@@ -343,13 +374,19 @@ export default function RegistrationView() {
 
     if (diffMs <= 0) {
       const overSec = Math.abs(Math.floor(diffMs / 1000));
-      const m = Math.floor(overSec / 60);
-      const s = overSec % 60;
+      const h = Math.floor(overSec / 3600);
+      const m = Math.floor((overSec % 3600) / 60);
+      const totalMinutesOver = Math.floor(overSec / 60);
+      const mPad = m < 10 ? `0${m}` : `${m}`;
+      const label =
+        h > 0
+          ? `+${h} soat ${mPad} daq o'tdi`
+          : `+${m} daq o'tdi`;
       return {
-        label: `+${m} daq ${s < 10 ? '0' : ''}${s} sek o'tdi`,
+        label,
         statusClass: 'text-rose-600 dark:text-rose-400 font-black animate-pulse',
         isOvertime: true,
-        minutesOver: m,
+        minutesOver: totalMinutesOver,
         isWarning: false,
       };
     } else {
@@ -371,22 +408,12 @@ export default function RegistrationView() {
     }
   };
 
-  const isSessionToday = (s: Session) => {
-    const now = new Date();
-    const isSameLocalDay = (iso?: string | null) => {
-      if (!iso) return false;
-      const d = new Date(iso);
-      if (isNaN(d.getTime())) return false;
-      return (
-        d.getFullYear() === now.getFullYear() &&
-        d.getMonth() === now.getMonth() &&
-        d.getDate() === now.getDate()
-      );
-    };
-    if (s.completedAt) return isSameLocalDay(s.completedAt);
-    if (s.endTime) return isSameLocalDay(s.endTime);
-    if (s.startTime) return isSameLocalDay(s.startTime);
-    return s.bookingDate === 'Bugun';
+  const isWithinLast24Hours = (s: Session) => {
+    const refIso = s.completedAt || s.endTime || s.startTime;
+    if (!refIso) return false;
+    const refMs = new Date(refIso).getTime();
+    if (isNaN(refMs)) return false;
+    return currentTime - refMs <= 24 * 60 * 60 * 1000;
   };
 
   const filteredSessions = sessions.filter((s) => {
@@ -402,7 +429,7 @@ export default function RegistrationView() {
     if (activeTab === 'active') return s.status === 'active';
     if (activeTab === 'overtime') return s.status === 'overtime';
     if (activeTab === 'booking') return s.status === 'booking';
-    if (activeTab === 'completed') return s.status === 'completed' && isSessionToday(s);
+    if (activeTab === 'completed') return s.status === 'completed' && isWithinLast24Hours(s);
     return true;
   });
 
@@ -415,7 +442,7 @@ export default function RegistrationView() {
   const countActive = sessions.filter((s) => s.status === 'active').length;
   const countOvertime = sessions.filter((s) => s.status === 'overtime').length;
   const countBooking = sessions.filter((s) => s.status === 'booking').length;
-  const countCompleted = sessions.filter((s) => s.status === 'completed' && isSessionToday(s)).length;
+  const countCompleted = sessions.filter((s) => s.status === 'completed' && isWithinLast24Hours(s)).length;
 
   const doesSessionBelongToRoom = (s: Session, roomId: string, roomName: string) =>
     s.roomId === roomId || (!s.roomId && s.roomName === roomName);
@@ -424,7 +451,9 @@ export default function RegistrationView() {
     (s) => s.status === 'active' || s.status === 'overtime'
   );
   const bookingRows = sortedSessions.filter((s) => s.status === 'booking');
-  const completedRows = sortedSessions.filter((s) => s.status === 'completed');
+  const completedRows = sortedSessions.filter(
+    (s) => s.status === 'completed' && isWithinLast24Hours(s)
+  );
 
   const renderSessionsTable = (
     title: string,
@@ -561,7 +590,7 @@ export default function RegistrationView() {
 
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="font-mono font-extrabold text-slate-900 dark:text-white">
-                        {session.totalAmount.toLocaleString()} UZS
+                        {formatSum(session.totalAmount)} UZS
                       </div>
                       <div className="flex items-center justify-end gap-1 mt-0.5">
                         <span
@@ -576,7 +605,7 @@ export default function RegistrationView() {
                           {session.paymentStatus === 'full'
                             ? "To'langan"
                             : session.paymentStatus === 'deposit'
-                            ? `Avans: ${(session.depositAmount || 0).toLocaleString()}`
+                            ? `Avans: ${formatSum(session.depositAmount || 0)}`
                             : "To'lanmagan"}
                         </span>
                         {session.barOrders.length > 0 && (
@@ -588,91 +617,146 @@ export default function RegistrationView() {
                     </td>
 
                     <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1">
-                        {isOvertime && (
-                          <>
-                            <button
-                              onClick={() => extendSessionTime(session.id, 30)}
-                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors"
-                            >
-                              +30 daq
-                            </button>
-                            <button
-                              onClick={() => extendSessionTime(session.id, 60)}
-                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors"
-                            >
-                              +1 soat
-                            </button>
-                            <button
-                              onClick={() => finishSession(session.id)}
-                              className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-rose-600 hover:bg-rose-700 text-white transition-colors"
-                            >
-                              Seansni yakunlash
-                            </button>
-                          </>
-                        )}
+                      {(() => {
+                        const busyAction = rowActionLoading[session.id];
+                        const isRowBusy = Boolean(busyAction);
+                        return (
+                          <div className="flex items-center justify-end gap-1">
+                            {isOvertime && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isRowBusy}
+                                  onClick={() =>
+                                    runRowAction(session.id, 'extend30', () =>
+                                      extendSessionTime(session.id, 30)
+                                    )
+                                  }
+                                  className="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors disabled:opacity-60 inline-flex items-center gap-1"
+                                >
+                                  {busyAction === 'extend30' && <Loader2 className="w-3 h-3 animate-spin" />}
+                                  <span>+30 daq</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isRowBusy}
+                                  onClick={() =>
+                                    runRowAction(session.id, 'extend60', () =>
+                                      extendSessionTime(session.id, 60)
+                                    )
+                                  }
+                                  className="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors disabled:opacity-60 inline-flex items-center gap-1"
+                                >
+                                  {busyAction === 'extend60' && <Loader2 className="w-3 h-3 animate-spin" />}
+                                  <span>+1 soat</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isRowBusy}
+                                  onClick={() =>
+                                    runRowAction(session.id, 'finish', () => finishSession(session.id))
+                                  }
+                                  className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-rose-600 hover:bg-rose-700 text-white transition-colors disabled:opacity-60 inline-flex items-center gap-1"
+                                >
+                                  {busyAction === 'finish' && <Loader2 className="w-3 h-3 animate-spin" />}
+                                  <span>Seansni yakunlash</span>
+                                </button>
+                              </>
+                            )}
 
-                        {isActive && (
-                          <>
-                            <button
-                              onClick={() => setActiveBarOrderSession(session)}
-                              className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1"
-                            >
-                              <ShoppingBag className="w-3 h-3" />
-                              <span>+ Bar</span>
-                            </button>
-                            <button
-                              onClick={() => extendSessionTime(session.id, 30)}
-                              className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors"
-                            >
-                              +30 daq
-                            </button>
-                            <button
-                              onClick={() => finishSession(session.id)}
-                              className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
-                            >
-                              Seansni yakunlash
-                            </button>
-                          </>
-                        )}
+                            {isActive && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isRowBusy}
+                                  onClick={() => setActiveBarOrderSession(session)}
+                                  className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1 disabled:opacity-60"
+                                >
+                                  <ShoppingBag className="w-3 h-3" />
+                                  <span>+ Bar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isRowBusy}
+                                  onClick={() =>
+                                    runRowAction(session.id, 'extend30', () =>
+                                      extendSessionTime(session.id, 30)
+                                    )
+                                  }
+                                  className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-60 inline-flex items-center gap-1"
+                                >
+                                  {busyAction === 'extend30' && <Loader2 className="w-3 h-3 animate-spin" />}
+                                  <span>+30 daq</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isRowBusy}
+                                  onClick={() =>
+                                    runRowAction(session.id, 'finish', () => finishSession(session.id))
+                                  }
+                                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors disabled:opacity-60 inline-flex items-center gap-1"
+                                >
+                                  {busyAction === 'finish' && <Loader2 className="w-3 h-3 animate-spin" />}
+                                  <span>Seansni yakunlash</span>
+                                </button>
+                              </>
+                            )}
 
-                        {isBooking && (
-                          <>
+                            {isBooking && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isRowBusy}
+                                  onClick={() => setEditingBooking(session)}
+                                  className="px-2 py-1 rounded-lg text-[10px] font-bold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1 disabled:opacity-60"
+                                  title="Bron ma'lumotlarini tahrirlash"
+                                >
+                                  <Pencil className="w-2.5 h-2.5" />
+                                  <span>Tahrir</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isRowBusy}
+                                  onClick={() =>
+                                    runRowAction(session.id, 'cancel', () => cancelBooking(session.id))
+                                  }
+                                  className="px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors disabled:opacity-60 inline-flex items-center gap-1"
+                                >
+                                  {busyAction === 'cancel' && <Loader2 className="w-3 h-3 animate-spin" />}
+                                  <span>Bronni bekor qilish</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isRowBusy}
+                                  onClick={() =>
+                                    runRowAction(session.id, 'start', () =>
+                                      startBookingSession(session.id)
+                                    )
+                                  }
+                                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-sky-600 hover:bg-sky-500 text-white transition-colors flex items-center gap-1 disabled:opacity-60"
+                                >
+                                  {busyAction === 'start' ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Zap className="w-3 h-3" />
+                                  )}
+                                  <span>Seansni boshlash</span>
+                                </button>
+                              </>
+                            )}
+
                             <button
                               type="button"
-                              onClick={() => setEditingBooking(session)}
-                              className="px-2 py-1 rounded-lg text-[10px] font-bold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1"
-                              title="Bron ma'lumotlarini tahrirlash"
+                              disabled={isRowBusy}
+                              onClick={() => setActiveReceiptSession(session)}
+                              className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors disabled:opacity-60"
+                              title={"Chek chiqarish"}
                             >
-                              <Pencil className="w-2.5 h-2.5" />
-                              <span>Tahrir</span>
+                              <Printer className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => cancelBooking(session.id)}
-                              className="px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
-                            >
-                              Bronni bekor qilish
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => startBookingSession(session.id)}
-                              className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-sky-600 hover:bg-sky-500 text-white transition-colors flex items-center gap-1"
-                            >
-                              <Zap className="w-3 h-3" />
-                              <span>Seansni boshlash</span>
-                            </button>
-                          </>
-                        )}
-
-                        <button
-                          onClick={() => setActiveReceiptSession(session)}
-                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-                          title={"Chek chiqarish"}
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                          </div>
+                        );
+                      })()}
                     </td>
                   </tr>
                 );
@@ -706,7 +790,7 @@ export default function RegistrationView() {
           className="px-4 py-2.5 rounded-xl font-bold text-xs md:text-sm text-white bg-gradient-to-r from-cyan-600 via-sky-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 shadow-lg shadow-sky-500/25 active:scale-95 transition-all flex items-center gap-2 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          <span>Yangi mijoz qabul qilish</span>
+          <span>Yangi mijoz qo'shish</span>
         </button>
       </div>
 
@@ -740,104 +824,122 @@ export default function RegistrationView() {
             <div className="p-5 overflow-y-auto flex-1">
 
           <form onSubmit={handleRegisterSubmit} className="space-y-3.5 text-xs">
-            <div className="relative">
-              <div className="flex justify-between items-center mb-1">
-                <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-sky-500" />
-                  Telefon raqami (+998)
-                </label>
-                {matchedClient && (
-                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                    <span>✓</span>
-                    <span>Bazada topildi</span>
-                  </span>
-                )}
-              </div>
-
-              <div className="relative">
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => handlePhoneChange(e.target.value)}
-                  onKeyDown={handlePhoneKeyDown}
-                  onFocus={() => {
-                    if (phoneSuggestions.length > 0) setIsSuggestionsOpen(true);
-                  }}
-                  placeholder="+998 90 123 45 67"
-                  maxLength={17}
-                  required
-                  className="w-full px-3 py-2.5 rounded-xl font-mono text-sm font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 tracking-wide"
-                />
-
-                {phoneSuggestions.length > 0 && isSuggestionsOpen && (
-                  <span className="absolute right-3 top-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                    {phoneSuggestions.length} ta topildi
-                  </span>
-                )}
-              </div>
-
-              {/* Real-time Suggestions Dropdown */}
-              {isSuggestionsOpen && phoneSuggestions.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 animate-in fade-in duration-150">
-                  <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50 dark:bg-slate-800/60 flex justify-between items-center sticky top-0 backdrop-blur">
-                    <span>Mijozlar bazasidan moslar ({phoneSuggestions.length}):</span>
-                    <button
-                      type="button"
-                      onClick={() => setIsSuggestionsOpen(false)}
-                      className="text-slate-400 hover:text-slate-600"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                <div className="relative">
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-sky-500" />
+                      Telefon raqami (+998)
+                    </label>
+                    {matchedClient && (
+                      <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
+                        <span>✓</span>
+                        <span>Bazada topildi</span>
+                      </span>
+                    )}
                   </div>
 
-                  {phoneSuggestions.map((client) => {
-                    const isBlack = client.isBlacklisted;
-                    const hasDebt = (client.debtAmount || 0) > 0;
+                  <div className="relative">
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      onKeyDown={handlePhoneKeyDown}
+                      onFocus={() => {
+                        if (phoneSuggestions.length > 0) setIsSuggestionsOpen(true);
+                      }}
+                      placeholder="+998 90 123 45 67"
+                      maxLength={17}
+                      required
+                      className="w-full px-3 py-2.5 rounded-xl font-mono text-sm font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 tracking-wide"
+                    />
 
-                    return (
-                      <button
-                        key={client.id}
-                        type="button"
-                        onClick={() => selectMatchedClient(client)}
-                        className="w-full px-3 py-2.5 text-left hover:bg-sky-50 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between gap-2 group"
-                      >
-                        <div className="truncate">
-                          <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
-                            <span className="group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
-                              {client.name}
-                            </span>
-                            {client.visitsCount >= 5 && !isBlack && <span>👑</span>}
-                          </div>
-                          <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
-                            <span className="font-bold text-slate-700 dark:text-slate-300">{client.phone}</span>
-                            <span>•</span>
-                            <span>{client.visitsCount} marta kelgan</span>
-                          </div>
-                        </div>
+                    {phoneSuggestions.length > 0 && isSuggestionsOpen && (
+                      <span className="absolute right-3 top-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                        {phoneSuggestions.length} ta topildi
+                      </span>
+                    )}
+                  </div>
 
-                        <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                              isBlack
-                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-300'
-                                : hasDebt
-                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300'
-                                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200'
-                            }`}
+                  {/* Real-time Suggestions Dropdown */}
+                  {isSuggestionsOpen && phoneSuggestions.length > 0 && (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 animate-in fade-in duration-150">
+                      <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50 dark:bg-slate-800/60 flex justify-between items-center sticky top-0 backdrop-blur">
+                        <span>Mijozlar bazasidan moslar ({phoneSuggestions.length}):</span>
+                        <button
+                          type="button"
+                          onClick={() => setIsSuggestionsOpen(false)}
+                          className="text-slate-400 hover:text-slate-600"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {phoneSuggestions.map((client) => {
+                        const isBlack = client.isBlacklisted;
+                        const hasDebt = (client.debtAmount || 0) > 0;
+
+                        return (
+                          <button
+                            key={client.id}
+                            type="button"
+                            onClick={() => selectMatchedClient(client)}
+                            className="w-full px-3 py-2.5 text-left hover:bg-sky-50 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between gap-2 group"
                           >
-                            {client.status}
-                          </span>
-                          {hasDebt && (
-                            <span className="text-[10px] text-rose-600 font-mono font-bold">
-                              Qarz: {client.debtAmount?.toLocaleString()} UZS
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
+                            <div className="truncate">
+                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+                                <span className="group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                                  {client.name}
+                                </span>
+                                {client.visitsCount >= 5 && !isBlack && <span>👑</span>}
+                              </div>
+                              <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
+                                <span className="font-bold text-slate-700 dark:text-slate-300">{client.phone}</span>
+                                <span>•</span>
+                                <span>{client.visitsCount} marta kelgan</span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                  isBlack
+                                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-300'
+                                    : hasDebt
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300'
+                                    : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200'
+                                }`}
+                              >
+                                {client.status}
+                              </span>
+                              {hasDebt && (
+                                <span className="text-[10px] text-rose-600 font-mono font-bold">
+                                  Qarz: {formatSum(client.debtAmount)} UZS
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              )}
+
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    Mijozning ismi
+                  </label>
+                  <input
+                    type="text"
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    placeholder="Masalan: Rustam Karimov"
+                    required
+                    className="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              </div>
 
               {/* Matched Client Card */}
               {matchedClient && (
@@ -879,7 +981,7 @@ export default function RegistrationView() {
                           {(matchedClient.debtAmount || 0) > 0 && (
                             <>
                               <span>•</span>
-                              <span className="text-rose-600 font-bold">Qarz: {matchedClient.debtAmount?.toLocaleString()} so'm</span>
+                              <span className="text-rose-600 font-bold">Qarz: {formatSum(matchedClient.debtAmount)} so'm</span>
                             </>
                           )}
                         </div>
@@ -925,52 +1027,55 @@ export default function RegistrationView() {
               )}
             </div>
 
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                Mijozning ismi
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  placeholder="Masalan: Rustam Karimov"
-                  required
-                  className="w-full px-3 py-2 rounded-xl text-xs md:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
-                />
-              </div>
-            </div>
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                <div>
+                  <label
+                    htmlFor="reg-guests-count"
+                    className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 mb-1 whitespace-nowrap"
+                  >
+                    <Users className="w-3.5 h-3.5 text-sky-500" />
+                    {"Mehmonlar soni"}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="reg-guests-count"
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={guestsCount}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        setGuestsCount(isNaN(val) ? 1 : Math.max(1, val));
+                      }}
+                      className="w-full pl-3 pr-12 py-2 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 pointer-events-none">
+                      kishi
+                    </span>
+                  </div>
+                </div>
 
-            <div>
-              <div className="flex items-center justify-between gap-3">
-                <label
-                  htmlFor="reg-guests-count"
-                  className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 whitespace-nowrap"
-                >
-                  <Users className="w-3.5 h-3.5 text-sky-500" />
-                  {"Mehmonlar soni"}:
-                </label>
-                <div className="relative w-32">
-                  <input
-                    id="reg-guests-count"
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={guestsCount}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      setGuestsCount(isNaN(val) ? 1 : Math.max(1, val));
-                    }}
-                    className="w-full pl-3 pr-12 py-1.5 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 pointer-events-none">
-                    kishi
-                  </span>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    Sauna tanlash
+                  </label>
+                  <select
+                    value={selectedRoomId}
+                    onChange={(e) => setSelectedRoomId(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                  >
+                    {rooms.map((room) => (
+                      <option key={room.id} value={room.id}>
+                        {room.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
               {isExceedingCapacity && selectedRoom && (
-                <div className="mt-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 space-y-1">
+                <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 space-y-1">
                   <div className="flex items-center gap-1.5 font-bold text-[11px]">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
                     <span>Sig'im me'yordan oshadi: {selectedRoom.name} (Sig'imi: {selectedRoom.capacity} kishi)</span>
@@ -1039,69 +1144,6 @@ export default function RegistrationView() {
                       className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono font-bold"
                     />
                   </div>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-bold text-slate-700 dark:text-slate-300">
-                  Sauna tanlash
-                </label>
-              </div>
-              <select
-                value={selectedRoomId}
-                onChange={(e) => setSelectedRoomId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
-              >
-                {rooms.map((room) => {
-                  const active = sessions.filter(
-                    (s) => s.roomId === room.id && (s.status === 'active' || s.status === 'overtime')
-                  );
-                  const hasExclusive = active.some((s) => s.isExclusive);
-                  const occ = hasExclusive ? room.capacity : active.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
-                  const rem = room.capacity - occ;
-
-                  const statusStr =
-                    hasExclusive
-                      ? `🔒 To'liq band (Eksklyuziv bron)`
-                      : occ === 0
-                      ? `🟢 Bo'sh (${room.capacity} ta joy)`
-                      : rem > 0
-                      ? `🟡 Joy bor (${occ}/${room.capacity} kishi • Yana ${rem} ta joy)`
-                      : `🔴 To'liq band (${room.capacity}/${room.capacity})`;
-
-                  return (
-                    <option key={room.id} value={room.id}>
-                      {room.name} — {statusStr}
-                    </option>
-                  );
-                })}
-              </select>
-              {selectedRoom && (
-                <div className="mt-1.5 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs flex items-center justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">Joriy bandlik holati:</span>
-                  {roomHasActiveExclusive ? (
-                    <span className="font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-lg border border-rose-300 dark:border-rose-700">
-                      <Lock className="w-3 h-3 text-rose-600" />
-                      Eksklyuziv band (Boshqa mijoz kiritilmaydi)
-                    </span>
-                  ) : currentOcc === 0 ? (
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                      Bo'sh ({selectedRoom.capacity} ta bo'sh joy)
-                    </span>
-                  ) : remainingSpotsInRoom > 0 ? (
-                    <span className="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-lg border border-amber-300 dark:border-amber-700">
-                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-                      Joy bor ({currentOcc}/{selectedRoom.capacity} kishi • Yana {remainingSpotsInRoom} ta joy bor)
-                    </span>
-                  ) : (
-                    <span className="font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                      To'liq band ({selectedRoom.capacity}/{selectedRoom.capacity})
-                    </span>
-                  )}
                 </div>
               )}
             </div>
@@ -1194,7 +1236,7 @@ export default function RegistrationView() {
                   {"Standart tarif bo'yicha hisoblandi"}:
                 </span>
                 <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                  {(baseTariffPrice + extraGuestPrice).toLocaleString()} UZS
+                  {formatSum(baseTariffPrice + extraGuestPrice)} UZS
                 </span>
               </div>
 
@@ -1205,7 +1247,7 @@ export default function RegistrationView() {
                     <span>9-tashrif Bonusi (100% BEPUL):</span>
                   </span>
                   <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                    -{(baseTariffPrice + extraGuestPrice).toLocaleString()} UZS
+                    -{formatSum(baseTariffPrice + extraGuestPrice)} UZS
                   </span>
                 </div>
               )}
@@ -1216,34 +1258,33 @@ export default function RegistrationView() {
                     <Lock className="w-3.5 h-3.5 text-amber-500" />
                     <span>To'liq sauna hisobi ({selectedRoom.capacity} kishilik):</span>
                   </span>
-                  <span className="font-mono">{(baseTariffPrice + extraGuestPrice).toLocaleString()} UZS</span>
+                  <span className="font-mono">{formatSum(baseTariffPrice + extraGuestPrice)} UZS</span>
                 </div>
               )}
 
               {extraGuests > 0 && !(visitType === 'booking' && isExclusive) && (
                 <div className="flex justify-between items-center text-[11px] text-slate-500">
                   <span>+{extraGuests} qo'shimcha kishi ustamasi:</span>
-                  <span className="font-mono">+{extraGuestPrice.toLocaleString()} UZS</span>
+                  <span className="font-mono">+{formatSum(extraGuestPrice)} UZS</span>
                 </div>
               )}
 
               <div className="pt-2 border-t border-slate-200 dark:border-slate-700 grid grid-cols-2 gap-2">
                 <div>
                   <span className="text-[10px] text-slate-400 block mb-0.5">Qo'lda summa (agar kerak bo'lsa):</span>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
+                    allowEmpty
                     value={customPrice}
-                    onChange={(e) => setCustomPrice(e.target.value)}
+                    onValueChange={(num, fmt) => setCustomPrice(fmt ? String(num) : '')}
                     placeholder="Standart narx"
                     className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono"
                   />
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 block mb-0.5">Chegirma (UZS):</span>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
                     value={discountAmount}
-                    onChange={(e) => setDiscountAmount(Number(e.target.value))}
+                    onValueChange={(num) => setDiscountAmount(num)}
                     placeholder="0"
                     className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono"
                   />
@@ -1281,11 +1322,11 @@ export default function RegistrationView() {
               {paymentStatus === 'deposit' && (
                 <div>
                   <span className="text-[10px] text-slate-400 block mb-0.5">Olingan zalog summasi (UZS):</span>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
+                    allowEmpty
                     value={depositAmount}
-                    onChange={(e) => setDepositAmount(e.target.value)}
-                    placeholder="100000"
+                    onValueChange={(num, fmt) => setDepositAmount(fmt ? String(num) : '')}
+                    placeholder="100 000"
                     className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono font-bold text-sky-600"
                   />
                 </div>
@@ -1304,7 +1345,7 @@ export default function RegistrationView() {
                   </span>
                 ) : (
                   <span className="font-mono font-extrabold text-base text-cyan-600 dark:text-cyan-400">
-                    {finalPrice.toLocaleString()} UZS
+                    {formatSum(finalPrice)} UZS
                   </span>
                 )}
               </div>
@@ -1412,21 +1453,21 @@ export default function RegistrationView() {
                   </div>
                   <div className="flex-shrink-0 ml-2">
                     {hasRoomExclusive ? (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-500 text-white flex items-center gap-1">
-                        <Lock className="w-2.5 h-2.5" />
-                        Eksklyuziv
-                      </span>
-                    ) : roomOcc === 0 ? (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                        Bo'sh (0/{room.capacity})
-                      </span>
-                    ) : roomRem > 0 ? (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
-                        {roomOcc}/{room.capacity} (+{roomRem})
+                      <span className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-500 text-white flex items-center gap-1.5 shadow-xs">
+                        <Lock className="w-3.5 h-3.5" />
+                        {activeRoomSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0)} ta mijoz
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
-                        To'liq ({roomOcc}/{room.capacity})
+                      <span
+                        className={`inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-extrabold border ${
+                          roomOcc === 0
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                            : roomRem > 0
+                            ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+                        }`}
+                      >
+                        {roomOcc} ta mijoz
                       </span>
                     )}
                   </div>
@@ -1436,123 +1477,14 @@ export default function RegistrationView() {
           </div>
         )}
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                {"Jonli Seanslar va Mijozlar Ro'yxati"}
-              </h2>
-              <p className="text-xs text-slate-500">
-                Barcha faol seanslar, bronlar va yakunlangan tashriflar jadvali
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <select
-                value={selectedRoomFilter}
-                onChange={(e) => setSelectedRoomFilter(e.target.value)}
-                className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
-              >
-                <option value="all">Barcha saunalar</option>
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-
-              <div className="relative min-w-[200px]">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={"Ism yoki telefon orqali tezkor qidiruv..."}
-                  className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => refreshOrders()}
-                disabled={isOrdersLoading}
-                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
-                title="Ro'yxatni serverdan yangilash"
-              >
-                <RefreshCw className={`w-4 h-4 ${isOrdersLoading ? 'animate-spin text-sky-500' : ''}`} />
-              </button>
-            </div>
+        {ordersError && (
+          <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{ordersError}</span>
           </div>
+        )}
 
-            {ordersError && (
-              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{ordersError}</span>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs font-semibold">
-              <button
-                onClick={() => setActiveTab('all')}
-                className={`px-3 py-1.5 rounded-xl transition-all ${
-                  activeTab === 'all'
-                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
-                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Barchasi ({countAll})
-              </button>
-
-              <button
-                onClick={() => setActiveTab('active')}
-                className={`px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 ${
-                  activeTab === 'active'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                <span>Sauna ichida ({countActive})</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('overtime')}
-                className={`px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 ${
-                  activeTab === 'overtime'
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
-                <span>{"Vaqti o'tganlar"} ({countOvertime})</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('booking')}
-                className={`px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 ${
-                  activeTab === 'booking'
-                    ? 'bg-sky-600 text-white shadow-sm'
-                    : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800'
-                }`}
-              >
-                <Calendar className="w-3.5 h-3.5" />
-                <span>Bronlar ({countBooking})</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('completed')}
-                className={`px-3 py-1.5 rounded-xl transition-all ${
-                  activeTab === 'completed'
-                    ? 'bg-slate-600 text-white shadow-sm'
-                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                Yakunlanganlar ({countCompleted})
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-4">
+        <div className="space-y-4">
             {activeTab === 'completed' && (
               <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800/80 rounded-xl text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                 <span className="flex items-center gap-2 font-medium">
@@ -1739,6 +1671,20 @@ export default function RegistrationView() {
           onClose={() => setEditingBooking(null)}
           onSave={updateSession}
         />
+      )}
+
+      {/* Center Screen Loading Overlay during client registration */}
+      {isRegistering && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-6 py-5 shadow-2xl flex flex-col items-center gap-3">
+            <Loader2 className="w-8 h-8 text-sky-500 animate-spin" />
+            <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              {visitType === 'booking'
+                ? 'Bron saqlanmoqda...'
+                : "Mijoz faol seansga qo'shilmoqda..."}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -5,7 +5,7 @@ import { useAuth } from '@/app/providers/AuthContext';
 import {
   LayoutDashboard,
   Timer,
-  DoorClosed,
+  // DoorClosed,
   ShoppingBag,
   Users,
   Wallet,
@@ -30,7 +30,7 @@ export default function Sidebar() {
 
   const overtimeCount = sessions.filter((s) => s.status === 'overtime').length;
   const activeCount = sessions.filter((s) => s.status === 'active').length;
-  const partialRoomsCount = rooms.filter((r) => r.status === 'partial').length;
+  // const partialRoomsCount = rooms.filter((r) => r.status === 'partial').length;
   const lowStockCount = products.filter((p) => p.stock <= 10).length;
 
   const menuItems = [
@@ -56,6 +56,7 @@ export default function Sidebar() {
         </span>
       ) : null,
     },
+    /*
     {
       id: 'rooms',
       path: '/rooms',
@@ -67,6 +68,7 @@ export default function Sidebar() {
         </span>
       ) : null,
     },
+    */
     {
       id: 'minibar',
       path: '/minibar',
