@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '@/app/providers/AppContext';
-import { formatTime24, formatSum } from '@/shared/utils/dateUtils';
+import { formatTime24, formatSum, formatNumberInput, parseFormattedNumber } from '@/shared/utils/dateUtils';
+import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import { downloadCsv } from '@/shared/utils/exportUtils';
 import { UserManagementSection } from './UserManagementSection';
 import {
@@ -22,6 +23,7 @@ import {
   Users,
   CheckCircle2,
   Sparkles,
+  Pencil,
 } from 'lucide-react';
 
 export default function SettingsView() {
@@ -42,11 +44,20 @@ export default function SettingsView() {
     updateStaffMember,
   } = useApp();
 
-  const [hour1, setHour1] = useState<number>(tariffs.hour1);
-  const [hour1_5, setHour1_5] = useState<number>(tariffs.hour1_5);
-  const [hour2, setHour2] = useState<number>(tariffs.hour2);
-  const [vip, setVip] = useState<number>(tariffs.vip);
-  const [extraPerson, setExtraPerson] = useState<number>(tariffs.extraPersonPerHour);
+  const [hour1, setHour1] = useState<string>(() => formatNumberInput(tariffs.hour1));
+  const [hour1_5, setHour1_5] = useState<string>(() => formatNumberInput(tariffs.hour1_5));
+  const [hour2, setHour2] = useState<string>(() => formatNumberInput(tariffs.hour2));
+  const [vip, setVip] = useState<string>(() => formatNumberInput(tariffs.vip));
+  const [extraPerson, setExtraPerson] = useState<string>(() => formatNumberInput(tariffs.extraPersonPerHour));
+  const [isEditingTariffs, setIsEditingTariffs] = useState<boolean>(false);
+
+  useEffect(() => {
+    setHour1(formatNumberInput(tariffs.hour1));
+    setHour1_5(formatNumberInput(tariffs.hour1_5));
+    setHour2(formatNumberInput(tariffs.hour2));
+    setVip(formatNumberInput(tariffs.vip));
+    setExtraPerson(formatNumberInput(tariffs.extraPersonPerHour));
+  }, [tariffs.hour1, tariffs.hour1_5, tariffs.hour2, tariffs.vip, tariffs.extraPersonPerHour]);
 
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
   const [botPrompt, setBotPrompt] = useState<string>('status');
@@ -116,15 +127,22 @@ export default function SettingsView() {
 
   const handleSaveTariffs = (e: React.FormEvent) => {
     e.preventDefault();
+    if (userRole !== 'super_admin') return;
     const updated = {
       ...tariffs,
-      hour1: Number(hour1),
-      hour1_5: Number(hour1_5),
-      hour2: Number(hour2),
-      vip: Number(vip),
-      extraPersonPerHour: Number(extraPerson),
+      hour1: parseFormattedNumber(hour1),
+      hour1_5: parseFormattedNumber(hour1_5),
+      hour2: parseFormattedNumber(hour2),
+      vip: parseFormattedNumber(vip),
+      extraPersonPerHour: parseFormattedNumber(extraPerson),
     };
     setTariffs(updated);
+    setHour1(formatNumberInput(updated.hour1));
+    setHour1_5(formatNumberInput(updated.hour1_5));
+    setHour2(formatNumberInput(updated.hour2));
+    setVip(formatNumberInput(updated.vip));
+    setExtraPerson(formatNumberInput(updated.extraPersonPerHour));
+    setIsEditingTariffs(false);
     addLog("Super Admin tomonidan standart xizmat tariflari yangilandi.");
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
@@ -209,16 +227,45 @@ export default function SettingsView() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-6 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800 flex-wrap">
             <div className="flex items-center gap-2">
               <Sliders className="w-5 h-5 text-sky-500" />
               <h2 className="font-extrabold text-base text-slate-900 dark:text-white">
                 Standart Seans Tariflari
               </h2>
             </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
-              Super Admin huquqi
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
+                Super Admin huquqi
+              </span>
+              {userRole === 'super_admin' && (
+                isEditingTariffs ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHour1(formatNumberInput(tariffs.hour1));
+                      setHour1_5(formatNumberInput(tariffs.hour1_5));
+                      setHour2(formatNumberInput(tariffs.hour2));
+                      setVip(formatNumberInput(tariffs.vip));
+                      setExtraPerson(formatNumberInput(tariffs.extraPersonPerHour));
+                      setIsEditingTariffs(false);
+                    }}
+                    className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition-colors"
+                  >
+                    Bekor qilish
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingTariffs(true)}
+                    className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white transition-colors inline-flex items-center gap-1 shadow-xs"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>O'zgartirish</span>
+                  </button>
+                )
+              )}
+            </div>
           </div>
 
           <form onSubmit={handleSaveTariffs} className="space-y-3 text-xs">
@@ -227,11 +274,13 @@ export default function SettingsView() {
                 <label className="font-semibold block mb-1">1 soatlik seans narxi:</label>
                 <div className="relative">
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     value={hour1}
-                    onChange={(e) => setHour1(Number(e.target.value))}
+                    onChange={(e) => setHour1(formatNumberInput(e.target.value))}
+                    disabled={!isEditingTariffs || userRole !== 'super_admin'}
                     required
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm"
+                    className="w-full px-3 py-2 pr-11 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm disabled:opacity-70 disabled:cursor-not-allowed"
                   />
                   <span className="absolute right-3 top-2.5 text-slate-400 font-mono text-[10px]">UZS</span>
                 </div>
@@ -241,11 +290,13 @@ export default function SettingsView() {
                 <label className="font-semibold block mb-1">1.5 soatlik seans narxi:</label>
                 <div className="relative">
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     value={hour1_5}
-                    onChange={(e) => setHour1_5(Number(e.target.value))}
+                    onChange={(e) => setHour1_5(formatNumberInput(e.target.value))}
+                    disabled={!isEditingTariffs || userRole !== 'super_admin'}
                     required
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm"
+                    className="w-full px-3 py-2 pr-11 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm disabled:opacity-70 disabled:cursor-not-allowed"
                   />
                   <span className="absolute right-3 top-2.5 text-slate-400 font-mono text-[10px]">UZS</span>
                 </div>
@@ -257,11 +308,13 @@ export default function SettingsView() {
                 <label className="font-semibold block mb-1">2 soatlik seans narxi:</label>
                 <div className="relative">
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     value={hour2}
-                    onChange={(e) => setHour2(Number(e.target.value))}
+                    onChange={(e) => setHour2(formatNumberInput(e.target.value))}
+                    disabled={!isEditingTariffs || userRole !== 'super_admin'}
                     required
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm"
+                    className="w-full px-3 py-2 pr-11 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm disabled:opacity-70 disabled:cursor-not-allowed"
                   />
                   <span className="absolute right-3 top-2.5 text-slate-400 font-mono text-[10px]">UZS</span>
                 </div>
@@ -271,11 +324,13 @@ export default function SettingsView() {
                 <label className="font-semibold block mb-1">VIP Paket narxi:</label>
                 <div className="relative">
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     value={vip}
-                    onChange={(e) => setVip(Number(e.target.value))}
+                    onChange={(e) => setVip(formatNumberInput(e.target.value))}
+                    disabled={!isEditingTariffs || userRole !== 'super_admin'}
                     required
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm font-bold text-amber-500"
+                    className="w-full px-3 py-2 pr-11 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm font-bold text-amber-500 disabled:opacity-70 disabled:cursor-not-allowed"
                   />
                   <span className="absolute right-3 top-2.5 text-slate-400 font-mono text-[10px]">UZS</span>
                 </div>
@@ -288,11 +343,13 @@ export default function SettingsView() {
               </label>
               <div className="relative">
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   value={extraPerson}
-                  onChange={(e) => setExtraPerson(Number(e.target.value))}
+                  onChange={(e) => setExtraPerson(formatNumberInput(e.target.value))}
+                  disabled={!isEditingTariffs || userRole !== 'super_admin'}
                   required
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm"
+                  className="w-full px-3 py-2 pr-20 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm disabled:opacity-70 disabled:cursor-not-allowed"
                 />
                 <span className="absolute right-3 top-2.5 text-slate-400 font-mono text-[10px]">UZS / soat</span>
               </div>
@@ -310,12 +367,14 @@ export default function SettingsView() {
                 </span>
               )}
 
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-xl font-bold text-white bg-sky-600 hover:bg-sky-500 shadow-md transition-all active:scale-95"
-              >
-                Saqlash
-              </button>
+              {userRole === 'super_admin' && isEditingTariffs && (
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl font-bold text-white bg-sky-600 hover:bg-sky-500 shadow-md transition-all active:scale-95"
+                >
+                  Saqlash
+                </button>
+              )}
             </div>
           </form>
         </div>
@@ -443,13 +502,10 @@ export default function SettingsView() {
                     Asosiy stavka miqdori (so'm/soat)
                   </label>
                   <div className="relative">
-                    <input
-                      type="number"
-                      step="1000"
-                      min="5000"
+                    <FormattedNumberInput
                       value={standardStaffRate}
-                      onChange={(e) => setStandardStaffRate(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-black text-slate-900 dark:text-white font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                      onValueChange={(num) => setStandardStaffRate(num)}
+                      className="w-full px-3 py-2 pr-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-black text-slate-900 dark:text-white font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
                     />
                     <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">
                       UZS / soat
@@ -511,13 +567,10 @@ export default function SettingsView() {
                       Bonus stavkasi
                     </label>
                     <div className="relative">
-                      <input
-                        type="number"
-                        step="1000"
-                        min="5000"
+                      <FormattedNumberInput
                         value={bonusHourlyRate}
-                        onChange={(e) => setBonusHourlyRate(Number(e.target.value))}
-                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-700 rounded-xl text-xs font-black text-purple-700 dark:text-purple-300 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                        onValueChange={(num) => setBonusHourlyRate(num)}
+                        className="w-full px-3 py-2 pr-14 bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-700 rounded-xl text-xs font-black text-purple-700 dark:text-purple-300 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
                       />
                       <span className="absolute right-2.5 top-2 text-[10px] text-purple-500 font-bold">
                         UZS/h
@@ -576,19 +629,15 @@ export default function SettingsView() {
                         </label>
                         <div className="flex items-center gap-1.5">
                           <div className="relative flex-1">
-                            <input
-                              type="number"
-                              step="1000"
-                              min="5000"
+                            <FormattedNumberInput
                               value={currentRate}
-                              onChange={(e) => {
-                                const val = Number(e.target.value);
+                              onValueChange={(val) => {
                                 setIndividualStaffRates((prev) => ({
                                   ...prev,
                                   [member.id]: val,
                                 }));
                               }}
-                              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                              className="w-full px-2.5 py-1.5 pr-11 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
                             />
                             <span className="absolute right-2 top-1.5 text-[10px] text-slate-400 font-mono">
                               so'm

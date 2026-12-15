@@ -5,7 +5,7 @@ import { Header, Sidebar, ReceiptModal, MiniBarModal, ShiftCloseModal } from '@/
 import {
   DashboardPage,
   RegistrationPage,
-  RoomsPage,
+  // RoomsPage,
   MiniBarPage,
   CrmPage,
   CashierPage,
@@ -17,7 +17,7 @@ import {
 import {
   LayoutDashboard,
   Timer,
-  DoorClosed,
+  // DoorClosed,
   ShoppingBag,
   Users,
   Wallet,
@@ -54,7 +54,7 @@ function MainLayout() {
   const mobileNavItems = [
     { id: 'dashboard', path: '/', label: 'Boshqaruv', icon: LayoutDashboard },
     { id: 'registration', path: '/registration', label: 'Qabul', icon: Timer },
-    { id: 'rooms', path: '/rooms', label: 'Saunalar', icon: DoorClosed },
+    // { id: 'rooms', path: '/rooms', label: 'Saunalar', icon: DoorClosed },
     { id: 'minibar', path: '/minibar', label: 'Mini-Bar', icon: ShoppingBag },
     { id: 'crm', path: '/crm', label: 'CRM', icon: Users },
     { id: 'cashier', path: '/cashier', label: 'Kassa', icon: Wallet },
@@ -76,7 +76,7 @@ function MainLayout() {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/dashboard" element={<Navigate to="/" replace />} />
             <Route path="/registration" element={<RegistrationPage />} />
-            <Route path="/rooms" element={<RoomsPage />} />
+            {/* <Route path="/rooms" element={<RoomsPage />} /> */}
             <Route path="/minibar" element={<MiniBarPage />} />
             <Route path="/crm" element={<CrmPage />} />
             <Route path="/cashier" element={<CashierPage />} />

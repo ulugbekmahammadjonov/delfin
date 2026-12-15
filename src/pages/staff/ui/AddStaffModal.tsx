@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { StaffMember } from '@/shared/types';
 import { formatSum } from '@/shared/utils/dateUtils';
+import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import {
   X,
   User,
@@ -189,12 +190,9 @@ export default function AddStaffModal({ isOpen, onClose, staffToEdit }: AddStaff
                   Soatlik stavkasi (so'm)
                 </span>
               </label>
-              <input
-                type="number"
-                step="1000"
-                min="5000"
+              <FormattedNumberInput
                 value={hourlyRate}
-                onChange={(e) => setHourlyRate(Number(e.target.value))}
+                onValueChange={(num) => setHourlyRate(num)}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <span className="text-[10px] text-slate-400 mt-0.5 block">

@@ -158,9 +158,10 @@ export const orderApi = {
   /**
    * POST /order/{id}/extend/
    */
-  extend(id: string | number): Promise<ApiEnvelope<null>> {
+  extend(id: string | number, extraMinutes: number = 30): Promise<ApiEnvelope<null>> {
     return apiRequest<null>(`/order/${id}/extend/`, {
       method: 'POST',
+      body: JSON.stringify({ extra_minutes: extraMinutes }),
     });
   },
 

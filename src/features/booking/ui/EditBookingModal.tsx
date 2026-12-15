@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Session, Room, PaymentStatus, PaymentMethod } from '@/shared/types';
+import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import {
   Calendar,
   Clock,
@@ -337,10 +338,9 @@ export default function EditBookingModal({
               {paymentStatus === 'deposit' && (
                 <div>
                   <span className="text-[10px] text-slate-400 block mb-1">Olingan zalog summasi (UZS):</span>
-                  <input
-                    type="number"
+                  <FormattedNumberInput
                     value={depositAmount}
-                    onChange={(e) => setDepositAmount(Number(e.target.value))}
+                    onValueChange={(num) => setDepositAmount(num)}
                     className="w-full p-2 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono font-black text-sky-600 dark:text-sky-400"
                   />
                 </div>
@@ -348,10 +348,9 @@ export default function EditBookingModal({
 
               <div>
                 <span className="text-[10px] text-slate-400 block mb-1">Jami hisoblangan to'lov (UZS):</span>
-                <input
-                  type="number"
+                <FormattedNumberInput
                   value={totalAmount}
-                  onChange={(e) => setTotalAmount(Number(e.target.value))}
+                  onValueChange={(num) => setTotalAmount(num)}
                   className="w-full p-2 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono font-black text-slate-900 dark:text-white"
                 />
               </div>

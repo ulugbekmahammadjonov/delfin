@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp, useAuth } from '@/app/providers';
 import { cashierApi } from '@/shared/api';
+import { formatSum } from '@/shared/utils/dateUtils';
 import { X, CheckCircle2, FileText, ArrowRight, Printer } from 'lucide-react';
 
 export default function ShiftCloseModal() {
@@ -36,7 +37,7 @@ export default function ShiftCloseModal() {
       }
     }
     addLog(
-      `SMENA YOPILDI: Kassada naqd: ${cashTotal.toLocaleString()} UZS, karta: ${cardTotal.toLocaleString()} UZS, Sof foyda: ${netProfit.toLocaleString()} UZS.`
+      `SMENA YOPILDI: Kassada naqd: ${formatSum(cashTotal)} UZS, karta: ${formatSum(cardTotal)} UZS, Sof foyda: ${formatSum(netProfit)} UZS.`
     );
     setIsSubmitted(true);
   };
@@ -121,25 +122,25 @@ export default function ShiftCloseModal() {
                 <div className="flex justify-between items-center text-xs">
                   <span className="text-slate-600 dark:text-slate-400">💵 Kassada naqd pul bo'lishi kerak:</span>
                   <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                    {cashTotal.toLocaleString()} UZS
+                    {formatSum(cashTotal)} UZS
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-xs">
                   <span className="text-slate-600 dark:text-slate-400">💳 Plastik terminal tushumi:</span>
                   <span className="font-mono font-bold text-sky-600 dark:text-sky-400 text-sm">
-                    {cardTotal.toLocaleString()} UZS
+                    {formatSum(cardTotal)} UZS
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-xs">
                   <span className="text-slate-600 dark:text-slate-400">📱 Click / Payme / QR tushumi:</span>
                   <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm">
-                    {qrTotal.toLocaleString()} UZS
+                    {formatSum(qrTotal)} UZS
                   </span>
                 </div>
                 <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center text-xs">
                   <span className="text-rose-500 font-semibold">📉 Kunlik xarajatlar (chiqimlar):</span>
                   <span className="font-mono font-bold text-rose-500 text-sm">
-                    -{totalExpensesSum.toLocaleString()} UZS
+                    -{formatSum(totalExpensesSum)} UZS
                   </span>
                 </div>
                 <div className="pt-2 border-t-2 border-slate-300 dark:border-slate-600 flex justify-between items-center">
@@ -147,7 +148,7 @@ export default function ShiftCloseModal() {
                     🏆 SOF FOYDA (Sof daromad):
                   </span>
                   <span className="font-mono font-extrabold text-base text-cyan-600 dark:text-cyan-400">
-                    {netProfit.toLocaleString()} UZS
+                    {formatSum(netProfit)} UZS
                   </span>
                 </div>
               </div>
