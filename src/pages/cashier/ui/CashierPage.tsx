@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 export default function CashierView() {
-  const { t, expenses, addExpense, setIsShiftModalOpen, sessions } = useApp();
+  const { expenses, addExpense, setIsShiftModalOpen, sessions } = useApp();
   const { isAuthenticated } = useAuth();
 
   const [category, setCategory] = useState<string>('Xodimlar tushligi');
@@ -77,10 +77,10 @@ export default function CashierView() {
         <div>
           <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Wallet className="w-6 h-6 text-sky-500" />
-            {t.cashierTitle}
+            Kassa Nazorati va Kunlik Xarajatlar
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t.cashierSubtitle}
+            Tushumlar, chiqimlar va smena topshirish
           </p>
         </div>
 
@@ -104,14 +104,14 @@ export default function CashierView() {
             className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 shadow-sm flex items-center gap-1.5 transition-all"
           >
             <Plus className="w-4 h-4" />
-            <span>{t.addExpense}</span>
+            <span>+ Xarajat kiritish</span>
           </button>
           <button
             onClick={() => setIsShiftModalOpen(true)}
             className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 shadow-md flex items-center gap-1.5 transition-all"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>{t.closeShiftBtn}</span>
+            <span>Smenani yopish</span>
           </button>
         </div>
       </div>

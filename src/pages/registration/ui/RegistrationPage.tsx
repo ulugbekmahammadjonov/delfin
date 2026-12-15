@@ -26,7 +26,6 @@ import {
 
 export default function RegistrationView() {
   const {
-    t,
     tariffs,
     rooms,
     sessions,
@@ -608,7 +607,7 @@ export default function RegistrationView() {
                               onClick={() => finishSession(session.id)}
                               className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-rose-600 hover:bg-rose-700 text-white transition-colors"
                             >
-                              {t.finishSession}
+                              Seansni yakunlash
                             </button>
                           </>
                         )}
@@ -632,7 +631,7 @@ export default function RegistrationView() {
                               onClick={() => finishSession(session.id)}
                               className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
                             >
-                              {t.finishSession}
+                              Seansni yakunlash
                             </button>
                           </>
                         )}
@@ -653,7 +652,7 @@ export default function RegistrationView() {
                               onClick={() => cancelBooking(session.id)}
                               className="px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
                             >
-                              {t.cancelBooking}
+                              Bronni bekor qilish
                             </button>
                             <button
                               type="button"
@@ -661,7 +660,7 @@ export default function RegistrationView() {
                               className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-sky-600 hover:bg-sky-500 text-white transition-colors flex items-center gap-1"
                             >
                               <Zap className="w-3 h-3" />
-                              <span>{t.startBookingSession}</span>
+                              <span>Seansni boshlash</span>
                             </button>
                           </>
                         )}
@@ -669,7 +668,7 @@ export default function RegistrationView() {
                         <button
                           onClick={() => setActiveReceiptSession(session)}
                           className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-                          title={t.printReceipt}
+                          title={"Chek chiqarish"}
                         >
                           <Printer className="w-3.5 h-3.5" />
                         </button>
@@ -691,7 +690,7 @@ export default function RegistrationView() {
         <div>
           <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Timer className="w-6 h-6 text-sky-500" />
-            {t.regTitle}
+            {"Tezkor ro'yxatga olish / Bron qilish"}
           </h1>
           {/* <p className="text-xs text-slate-500 dark:text-slate-400">
             Jonli seanslar, bronlar jadvali va tezkor qabul boshqaruvi
@@ -745,12 +744,12 @@ export default function RegistrationView() {
               <div className="flex justify-between items-center mb-1">
                 <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-sky-500" />
-                  {t.searchClientPhone}
+                  Telefon raqami (+998)
                 </label>
                 {matchedClient && (
                   <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
                     <span>✓</span>
-                    <span>{t.clientFound}</span>
+                    <span>Bazada topildi</span>
                   </span>
                 )}
               </div>
@@ -847,10 +846,10 @@ export default function RegistrationView() {
                     <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/70 border-2 border-rose-500 text-rose-800 dark:text-rose-200 space-y-1">
                       <div className="flex items-center gap-1.5 font-bold text-xs text-rose-600 dark:text-rose-400">
                         <ShieldAlert className="w-4 h-4 animate-bounce-subtle" />
-                        <span>{t.blacklistAlert}</span>
+                        <span>{"DIQQAT: Ushbu mijoz QORA RO'YXATDA!"}</span>
                       </div>
                       <p className="text-[11px] font-medium leading-relaxed">
-                        {t.blacklistReason}: {matchedClient.blacklistReason}
+                        {"Sababi"}: {matchedClient.blacklistReason}
                       </p>
                     </div>
                   ) : (
@@ -928,7 +927,7 @@ export default function RegistrationView() {
 
             <div>
               <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                {t.clientNameLabel}
+                Mijozning ismi
               </label>
               <div className="relative">
                 <input
@@ -949,7 +948,7 @@ export default function RegistrationView() {
                   className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 whitespace-nowrap"
                 >
                   <Users className="w-3.5 h-3.5 text-sky-500" />
-                  {t.guestsCountLabel}:
+                  {"Mehmonlar soni"}:
                 </label>
                 <div className="relative w-32">
                   <input
@@ -965,7 +964,7 @@ export default function RegistrationView() {
                     className="w-full pl-3 pr-12 py-1.5 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 pointer-events-none">
-                    {t.guests}
+                    kishi
                   </span>
                 </div>
               </div>
@@ -985,7 +984,7 @@ export default function RegistrationView() {
 
             <div>
               <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                {t.visitType}
+                Tashrif turi
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -1020,7 +1019,7 @@ export default function RegistrationView() {
               {visitType === 'booking' && (
                 <div className="grid grid-cols-2 gap-2 mt-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                   <div>
-                    <span className="text-[10px] text-slate-400 block mb-0.5">{t.bookingDate}</span>
+                    <span className="text-[10px] text-slate-400 block mb-0.5">Kelish sanasi</span>
                     <input
                       type="text"
                       value={bookingDate}
@@ -1030,7 +1029,7 @@ export default function RegistrationView() {
                     />
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block mb-0.5">{t.bookingTime} (24-soatlik)</span>
+                    <span className="text-[10px] text-slate-400 block mb-0.5">Kelish soati (24-soatlik)</span>
                     <input
                       type="text"
                       value={bookingTime}
@@ -1047,7 +1046,7 @@ export default function RegistrationView() {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="font-bold text-slate-700 dark:text-slate-300">
-                  {t.roomLabel}
+                  Sauna tanlash
                 </label>
               </div>
               <select
@@ -1164,7 +1163,7 @@ export default function RegistrationView() {
 
             <div>
               <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                {t.durationLabel}
+                Davomiyligi (Tezkor tanlov)
               </label>
               <div className="grid grid-cols-4 gap-1.5">
                 {[
@@ -1192,7 +1191,7 @@ export default function RegistrationView() {
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-slate-500 dark:text-slate-400">
-                  {t.autoCalculated}:
+                  {"Standart tarif bo'yicha hisoblandi"}:
                 </span>
                 <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
                   {(baseTariffPrice + extraGuestPrice).toLocaleString()} UZS
@@ -1253,19 +1252,19 @@ export default function RegistrationView() {
 
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <div>
-                  <span className="text-[10px] text-slate-400 block mb-0.5">{t.paymentStatus}:</span>
+                  <span className="text-[10px] text-slate-400 block mb-0.5">{"To'lov holati"}:</span>
                   <select
                     value={paymentStatus}
                     onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
                     className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-semibold cursor-pointer"
                   >
-                    <option value="full">{t.statusPaidFull}</option>
-                    <option value="deposit">{t.statusDeposit}</option>
-                    <option value="postpaid">{t.statusPostPaid}</option>
+                    <option value="full">{"To'liq to'landi"}</option>
+                    <option value="deposit">{"Oldindan to'lov (Zalog)"}</option>
+                    <option value="postpaid">{"Chiqishda to'lanadi"}</option>
                   </select>
                 </div>
                 <div>
-                  <span className="text-[10px] text-slate-400 block mb-0.5">{t.paymentMethod}:</span>
+                  <span className="text-[10px] text-slate-400 block mb-0.5">{"To'lov usuli"}:</span>
                   <select
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
@@ -1294,7 +1293,7 @@ export default function RegistrationView() {
 
               <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center">
                 <span className="font-extrabold text-xs text-slate-800 dark:text-slate-100">
-                  {t.finalTotal}:
+                  {"Yakuniy summa"}:
                 </span>
                 {isBonusSession ? (
                   <span className="font-mono font-black text-base text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
@@ -1316,7 +1315,7 @@ export default function RegistrationView() {
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder={t.notesPlaceholder}
+                placeholder={"Masalan: Choy, 2 ta eman venigi va sochiqlar..."}
                 className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
               />
             </div>
@@ -1347,12 +1346,12 @@ export default function RegistrationView() {
               ) : visitType === 'instant' ? (
                 <>
                   <Zap className="w-4 h-4 fill-current" />
-                  <span>{t.submitInstant}</span>
+                  <span>Seansni Boshlash (Taymerni yoqish)</span>
                 </>
               ) : (
                 <>
                   <Calendar className="w-4 h-4" />
-                  <span>{isExclusive ? "Eksklyuziv bronni saqlash (Sauna yopiladi)" : t.submitBooking}</span>
+                  <span>{isExclusive ? "Eksklyuziv bronni saqlash (Sauna yopiladi)" : "Bandlovni Saqlash (Bron)"}</span>
                 </>
               )}
             </button>
@@ -1442,7 +1441,7 @@ export default function RegistrationView() {
             <div>
               <h2 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                {t.liveSessionsTitle}
+                {"Jonli Seanslar va Mijozlar Ro'yxati"}
               </h2>
               <p className="text-xs text-slate-500">
                 Barcha faol seanslar, bronlar va yakunlangan tashriflar jadvali
@@ -1469,7 +1468,7 @@ export default function RegistrationView() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t.searchPlaceholder}
+                  placeholder={"Ism yoki telefon orqali tezkor qidiruv..."}
                   className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
               </div>
@@ -1501,7 +1500,7 @@ export default function RegistrationView() {
                     : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                {t.tabAll} ({countAll})
+                Barchasi ({countAll})
               </button>
 
               <button
@@ -1513,7 +1512,7 @@ export default function RegistrationView() {
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                <span>{t.tabActive} ({countActive})</span>
+                <span>Sauna ichida ({countActive})</span>
               </button>
 
               <button
@@ -1525,7 +1524,7 @@ export default function RegistrationView() {
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
-                <span>{t.tabOvertime} ({countOvertime})</span>
+                <span>{"Vaqti o'tganlar"} ({countOvertime})</span>
               </button>
 
               <button
@@ -1537,7 +1536,7 @@ export default function RegistrationView() {
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5" />
-                <span>{t.tabBookings} ({countBooking})</span>
+                <span>Bronlar ({countBooking})</span>
               </button>
 
               <button
@@ -1548,7 +1547,7 @@ export default function RegistrationView() {
                     : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400'
                 }`}
               >
-                {t.tabCompleted} ({countCompleted})
+                Yakunlanganlar ({countCompleted})
               </button>
             </div>
           </div>

@@ -40,14 +40,12 @@ import {
   ActionLog,
   BarOrderItem,
   RoomStatus,
-  LangType,
   UserRole,
   AppContextType,
   StaffMember,
   StaffShiftRecord,
   StaffBonusConfig,
 } from '@/shared/types';
-import { translations } from '@/shared/utils/translations';
 import { soundManager } from '@/shared/utils/audio';
 import { formatTime24, calculateShiftHours, calculateShiftBreakdown } from '@/shared/utils/dateUtils';
 
@@ -79,7 +77,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [ordersError, setOrdersError] = useState<string | null>(null);
 
   // Settings
-  const [lang, setLang] = useState<LangType>(() => loadLocal('lang', 'uz'));
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => loadLocal('darkMode', true));
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => loadLocal('sound', true));
   const [userRole, setUserRole] = useState<UserRole>(() => loadLocal('role', 'super_admin'));
@@ -212,7 +209,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Sync to LocalStorage if autoPersist is true
-  useEffect(() => { saveLocal('lang', lang); }, [lang]);
   useEffect(() => { saveLocal('darkMode', isDarkMode); }, [isDarkMode]);
   useEffect(() => { saveLocal('sound', soundEnabled); }, [soundEnabled]);
   useEffect(() => { saveLocal('role', userRole); }, [userRole]);
@@ -350,8 +346,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return () => clearInterval(timer);
   }, [sessions, alertedOvertimeIds]);
-
-  const t = translations[lang] || translations.uz;
 
   const addLog = (actionText: string) => {
     const nowTime = formatTime24(new Date());
@@ -1206,9 +1200,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider
       value={{
-        lang,
-        setLang,
-        t,
         isDarkMode,
         setIsDarkMode,
         toggleDarkMode: () => setIsDarkMode((prev) => !prev),

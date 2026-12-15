@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 
 export default function MiniBarView() {
-  const { t, products, addProduct, updateProductStock } = useApp();
+  const { products, addProduct, updateProductStock } = useApp();
   const [search, setSearch] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
@@ -58,10 +58,10 @@ export default function MiniBarView() {
         <div>
           <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <ShoppingBag className="w-6 h-6 text-sky-500" />
-            {t.miniBarTitle}
+            {"Mini-Bar va Qo'shimcha Xizmatlar"}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t.miniBarSubtitle} — avtomatik kamayuvchi ombor qoldig'i
+            {"Ichki savdo, mahsulotlar va ombor hisobi"} — avtomatik kamayuvchi ombor qoldig'i
           </p>
         </div>
 
@@ -70,7 +70,7 @@ export default function MiniBarView() {
           className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-sky-600 to-teal-600 hover:from-sky-500 hover:to-teal-500 shadow-md flex items-center gap-1.5 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          <span>{t.addItem}</span>
+          <span>+ Yangi mahsulot</span>
         </button>
       </div>
 

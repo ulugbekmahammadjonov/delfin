@@ -15,7 +15,6 @@ import {
 
 export default function Sidebar() {
   const {
-    t,
     currentTab,
     userRole,
     sessions,
@@ -38,14 +37,14 @@ export default function Sidebar() {
     {
       id: 'dashboard',
       path: '/',
-      label: t.dashboard,
+      label: "Boshqaruv paneli",
       icon: LayoutDashboard,
       badge: null,
     },
     {
       id: 'registration',
       path: '/registration',
-      label: t.registration,
+      label: "Qabul va Seanslar",
       icon: Timer,
       badge: overtimeCount > 0 ? (
         <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white animate-pulse">
@@ -60,7 +59,7 @@ export default function Sidebar() {
     {
       id: 'rooms',
       path: '/rooms',
-      label: t.rooms,
+      label: "Saunalar",
       icon: DoorClosed,
       badge: partialRoomsCount > 0 ? (
         <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-500 border border-amber-500/30">
@@ -71,7 +70,7 @@ export default function Sidebar() {
     {
       id: 'minibar',
       path: '/minibar',
-      label: t.minibar,
+      label: "Mini-Bar va Ombor",
       icon: ShoppingBag,
       badge: lowStockCount > 0 ? (
         <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-red-500/20 text-red-400">
@@ -82,28 +81,28 @@ export default function Sidebar() {
     {
       id: 'crm',
       path: '/crm',
-      label: t.crm,
+      label: "Mijozlar bazasi (CRM)",
       icon: Users,
       badge: null,
     },
     {
       id: 'cashier',
       path: '/cashier',
-      label: t.cashier,
+      label: "Kassa va Xarajatlar",
       icon: Wallet,
       badge: null,
     },
     {
       id: 'staff',
       path: '/staff',
-      label: t.staff || 'Xodimlar',
+      label: "Xodimlar va Ish haqi",
       icon: UserCheck,
       badge: null,
     },
     {
       id: 'settings',
       path: '/settings',
-      label: t.settings,
+      label: "Sozlamalar va Tariflar",
       icon: Settings,
       badge: userRole === 'super_admin' ? (
         <span className="text-[10px] text-purple-400 font-bold">PRO</span>
@@ -171,7 +170,7 @@ export default function Sidebar() {
             <div className="flex items-center justify-between font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                {t.shiftOpen}
+                Smena ochiq
               </span>
               <span className="font-mono text-slate-500 dark:text-slate-400 text-[11px]">09:00 - 23:59</span>
             </div>

@@ -3,7 +3,7 @@ import { useApp } from '@/app/providers/AppContext';
 import { DoorClosed, UserPlus, ArrowRight, Users, AlertCircle, Lock } from 'lucide-react';
 
 export default function RoomsView() {
-  const { t, rooms, sessions, setCurrentTab } = useApp();
+  const { rooms, sessions, setCurrentTab } = useApp();
 
   return (
     <div className="space-y-6">
@@ -11,25 +11,25 @@ export default function RoomsView() {
         <div>
           <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <DoorClosed className="w-6 h-6 text-sky-500" />
-            {t.roomsTitle}
+            Saunalar Holati
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t.roomsSubtitle}
+            {"Jonli saunalar bandligi, bo'sh o'rinlar va mijozlar soni nazorati"}
           </p>
         </div>
 
         <div className="flex items-center gap-3 text-xs flex-wrap">
           <span className="flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-            {t.roomStatusFree}
+            {"Bo'sh (Tayyor)"}
           </span>
           <span className="flex items-center gap-1.5 font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-lg border border-amber-300 dark:border-amber-700">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping"></span>
-            {t.roomStatusPartial}
+            Joy bor (Qisman band)
           </span>
           <span className="flex items-center gap-1.5 font-semibold text-rose-600 dark:text-rose-400">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-            {t.roomStatusBusy}
+            {"To'liq band"}
           </span>
         </div>
       </div>
