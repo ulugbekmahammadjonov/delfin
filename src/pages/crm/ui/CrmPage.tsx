@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 
 export default function CrmView() {
-  const { t, clients, addToBlacklist, removeFromBlacklist } = useApp();
+  const { clients, addToBlacklist, removeFromBlacklist } = useApp();
 
   // Filter tabs: 'all' | 'bonus_eligible' | 'most_visits' | 'debtors' | 'blacklist'
   const [activeTab, setActiveTab] = useState<'all' | 'bonus_eligible' | 'most_visits' | 'debtors' | 'blacklist'>('all');
@@ -120,7 +120,7 @@ export default function CrmView() {
         <div>
           <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Users className="w-6 h-6 text-sky-500" />
-            {t.crmTitle}
+            Mijozlar Bazasi (CRM)
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             1 yillik mijozlar hisobi, tashriflar dinamikasi, qarzlar va qora ro'yxat nazorati

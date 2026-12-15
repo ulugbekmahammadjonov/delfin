@@ -26,7 +26,6 @@ import {
 
 export default function SettingsView() {
   const {
-    t,
     tariffs,
     setTariffs,
     actionLogs,
@@ -183,10 +182,10 @@ export default function SettingsView() {
         <div>
           <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Settings className="w-6 h-6 text-sky-500" />
-            {t.settingsTitle}
+            Tizim Sozlamalari va Tariflar
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t.settingsSubtitle}
+            Narxlarni boshqarish, xodimlar auditi va Telegram bildirishnomalari
           </p>
         </div>
 
@@ -214,7 +213,7 @@ export default function SettingsView() {
             <div className="flex items-center gap-2">
               <Sliders className="w-5 h-5 text-sky-500" />
               <h2 className="font-extrabold text-base text-slate-900 dark:text-white">
-                {t.tariffsSection}
+                Standart Seans Tariflari
               </h2>
             </div>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
@@ -285,7 +284,7 @@ export default function SettingsView() {
 
             <div>
               <label className="font-semibold block mb-1">
-                {t.extraPersonRate} (4 kishidan ortiq bo'lsa):
+                {"1 kishi uchun qo'shimcha soatlik to'lov"} (4 kishidan ortiq bo'lsa):
               </label>
               <div className="relative">
                 <input
@@ -315,7 +314,7 @@ export default function SettingsView() {
                 type="submit"
                 className="px-5 py-2 rounded-xl font-bold text-white bg-sky-600 hover:bg-sky-500 shadow-md transition-all active:scale-95"
               >
-                {t.saveChanges}
+                Saqlash
               </button>
             </div>
           </form>
@@ -326,7 +325,7 @@ export default function SettingsView() {
             <div className="flex items-center gap-2">
               <Bot className="w-5 h-5 text-sky-500" />
               <h2 className="font-extrabold text-base text-slate-900 dark:text-white">
-                {t.telegramBotSection}
+                Rahbar uchun Telegram Bot & SMS Simulyatori
               </h2>
             </div>
             <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950 px-2 py-0.5 rounded">
@@ -335,7 +334,7 @@ export default function SettingsView() {
           </div>
 
           <p className="text-xs text-slate-500">
-            {t.tgBotHint}. Sauna egasi xohlagan vaqtda botga yozib zudlik bilan jonli ma'lumot oladi.
+            {"Sauna egasiga avtomatik yuboriladigan bot xabarnomasi"}. Sauna egasi xohlagan vaqtda botga yozib zudlik bilan jonli ma'lumot oladi.
           </p>
 
           <div className="p-4 rounded-2xl bg-slate-950 text-slate-100 font-mono text-xs space-y-3 min-h-[160px] border border-slate-800">
@@ -693,7 +692,7 @@ export default function SettingsView() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-purple-500" />
             <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
-              {t.actionLogsSection}
+              Xodimlar Ish Tarixi (Action Log Audit)
             </h3>
           </div>
           <span className="text-xs text-slate-400">

@@ -15,7 +15,6 @@ import {
 
 export default function Header() {
   const {
-    t,
     isDarkMode,
     toggleDarkMode,
     soundEnabled,
@@ -100,7 +99,7 @@ export default function Header() {
             className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-amber-500" />
-            <span>{t.closeShiftBtn}</span>
+            <span>Smenani yopish</span>
           </button>
 
           <div className="h-5 w-[1px] bg-slate-200 dark:bg-slate-800 mx-1 hidden sm:block"></div>
@@ -113,7 +112,7 @@ export default function Header() {
                 ? 'bg-sky-50 text-sky-600 border-sky-200 dark:bg-sky-950/50 dark:text-sky-400 dark:border-sky-800'
                 : 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-slate-800 dark:text-slate-500 dark:border-slate-700'
             }`}
-            title={soundEnabled ? t.soundOn : t.soundOff}
+            title={soundEnabled ? "Ovoz yoniq" : "Ovoz o'chiq"}
           >
             {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
@@ -122,7 +121,7 @@ export default function Header() {
           <button
             onClick={toggleDarkMode}
             className="p-2 rounded-lg text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors"
-            title={isDarkMode ? t.lightMode : t.darkMode}
+            title={isDarkMode ? "Kunduzgi rejim" : "Tungi rejim"}
           >
             {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
           </button>

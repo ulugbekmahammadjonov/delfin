@@ -1,4 +1,3 @@
-export type LangType = 'uz' | 'uz_cyrl' | 'ru';
 export type UserRole = 'super_admin' | 'admin';
 
 export interface Tariffs {
@@ -164,9 +163,6 @@ export interface StaffMember {
 }
 
 export interface AppContextType {
-  lang: LangType;
-  setLang: (lang: LangType) => void;
-  t: Record<string, string>;
   isDarkMode: boolean;
   setIsDarkMode: (val: boolean) => void;
   toggleDarkMode: () => void;

@@ -34,7 +34,7 @@ import { peakHoursHeatmap } from '@/shared/data/mockData';
 type PeriodType = 'bugun' | 'hafta' | 'oy' | 'yil';
 
 export default function DashboardView() {
-  const { t, sessions, clients, setCurrentTab } = useApp();
+  const { sessions, clients, setCurrentTab } = useApp();
   const { isAuthenticated } = useAuth();
   const [period, setPeriod] = useState<PeriodType>('bugun');
   const [apiStats, setApiStats] = useState<{
@@ -331,7 +331,7 @@ export default function DashboardView() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl md:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              {t.dashboard}
+              Boshqaruv paneli
             </h1>
             <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300 border border-sky-300 dark:border-sky-800">
               <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-ping"></span>
@@ -346,10 +346,10 @@ export default function DashboardView() {
         {/* Time Period Filter Buttons */}
         <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700/80 self-start sm:self-auto text-xs font-semibold shadow-inner">
           {[
-            { id: 'bugun' as const, label: t.periodToday },
-            { id: 'hafta' as const, label: t.periodWeek },
-            { id: 'oy' as const, label: t.periodMonth },
-            { id: 'yil' as const, label: t.periodYear },
+            { id: 'bugun' as const, label: "Bugun" },
+            { id: 'hafta' as const, label: "Hafta" },
+            { id: 'oy' as const, label: "Oy" },
+            { id: 'yil' as const, label: "Yil" },
           ].map((item) => (
             <button
               key={item.id}
@@ -372,7 +372,7 @@ export default function DashboardView() {
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-sky-300 dark:hover:border-sky-700 transition-all">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              {t.kpiRevenue} ({currentData.label})
+              Bugungi tushum ({currentData.label})
             </span>
             <div className="w-9 h-9 rounded-xl bg-cyan-50 dark:bg-cyan-950/80 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
               <Banknote className="w-5 h-5" />
@@ -395,7 +395,7 @@ export default function DashboardView() {
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-sky-300 dark:hover:border-sky-700 transition-all">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              {t.kpiVisits} ({currentData.label})
+              Bugungi tashriflar ({currentData.label})
             </span>
             <div className="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/80 text-sky-600 dark:text-sky-400 flex items-center justify-center">
               <Users className="w-5 h-5" />
@@ -403,10 +403,10 @@ export default function DashboardView() {
           </div>
           <div className="mt-2">
             <div className="text-2xl font-black text-slate-900 dark:text-white font-mono tracking-tight">
-              {currentData.guestsCount.toLocaleString()} <span className="text-xs font-medium text-slate-400">{t.guestsCount}</span>
+              {currentData.guestsCount.toLocaleString()} <span className="text-xs font-medium text-slate-400">ta mijoz</span>
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
-              <span>{currentData.groupsCount.toLocaleString()} {t.groupsCount} qabul qilindi</span>
+              <span>{currentData.groupsCount.toLocaleString()} {"ta guruh"} qabul qilindi</span>
             </div>
           </div>
         </div>
@@ -418,7 +418,7 @@ export default function DashboardView() {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              {t.kpiInside} (Hozir saunada)
+              Hozir saunada (Hozir saunada)
             </span>
             <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <Timer className="w-5 h-5" />
@@ -427,11 +427,11 @@ export default function DashboardView() {
           <div className="mt-2">
             <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono tracking-tight flex items-baseline gap-2">
               <span>{insideGuests}</span>
-              <span className="text-xs font-medium text-slate-400">{t.peopleInside}</span>
+              <span className="text-xs font-medium text-slate-400">odam ichkarida</span>
             </div>
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 mt-1">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>{activeSessions.length} {t.activeSessionsCount}</span>
+              <span>{activeSessions.length} {"faol seans"}</span>
             </div>
           </div>
         </div>
@@ -443,7 +443,7 @@ export default function DashboardView() {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              {t.kpiBookings}
+              Bugungi bronlar
             </span>
             <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <CalendarCheck className="w-5 h-5" />
@@ -469,7 +469,7 @@ export default function DashboardView() {
             <div>
               <h3 className="font-bold text-sm md:text-base text-slate-900 dark:text-white flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-sky-500" />
-                {t.chartVisitsTitle}
+                Tashrif buyurgan mijozlar dinamikasi
               </h3>
               <p className="text-xs text-slate-500">
                 {currentData.label} bo'yicha mijozlar oqimi dinamikasi
@@ -509,7 +509,7 @@ export default function DashboardView() {
             <div>
               <h3 className="font-bold text-sm md:text-base text-slate-900 dark:text-white flex items-center gap-2">
                 <Banknote className="w-4 h-4 text-teal-500" />
-                {t.chartRevenueTitle}
+                Moliyaviy tushumlar statistikasi
               </h3>
               <p className="text-xs text-slate-500">
                 Saunalar va mini-bar tushumlari nisbati
@@ -560,7 +560,7 @@ export default function DashboardView() {
                 <Area
                   type="monotone"
                   dataKey="sauna"
-                  name={t.saunaRevenue}
+                  name={"Sauna to'lovi"}
                   stroke="#0284c7"
                   strokeWidth={2}
                   fillOpacity={1}
@@ -569,7 +569,7 @@ export default function DashboardView() {
                 <Area
                   type="monotone"
                   dataKey="bar"
-                  name={t.barRevenue}
+                  name={"Mini-bar tushumi"}
                   stroke="#14b8a6"
                   strokeWidth={2}
                   fillOpacity={1}
@@ -589,7 +589,7 @@ export default function DashboardView() {
             <div>
               <h3 className="font-bold text-sm md:text-base text-slate-900 dark:text-white flex items-center gap-2">
                 <Award className="w-5 h-5 text-amber-500" />
-                {t.leaderboardTitle}
+                Top VIP Mijozlar (Eng faol)
               </h3>
               <p className="text-xs text-slate-500">
                 Eng ko'p tashrif buyurgan va eng ko'p mablag' qoldirgan doimiy mijozlar
@@ -608,12 +608,12 @@ export default function DashboardView() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-wider">
                 <tr>
-                  <th className="py-2.5 px-3 rounded-l-lg">{t.leaderboardRank}</th>
-                  <th className="py-2.5 px-3">{t.clientName}</th>
-                  <th className="py-2.5 px-3">{t.phone}</th>
-                  <th className="py-2.5 px-3 text-center">{t.visits}</th>
-                  <th className="py-2.5 px-3">{t.totalSpent}</th>
-                  <th className="py-2.5 px-3 rounded-r-lg">{t.statusBadge}</th>
+                  <th className="py-2.5 px-3 rounded-l-lg">#</th>
+                  <th className="py-2.5 px-3">Mijoz ismi</th>
+                  <th className="py-2.5 px-3">Telefon raqami</th>
+                  <th className="py-2.5 px-3 text-center">Tashriflar</th>
+                  <th className="py-2.5 px-3">{"Jami to'lov"}</th>
+                  <th className="py-2.5 px-3 rounded-r-lg">Maqomi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -668,7 +668,7 @@ export default function DashboardView() {
           <div>
             <h3 className="font-bold text-sm md:text-base text-slate-900 dark:text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-500" />
-              {t.chartTariffsTitle}
+              Tariflar va paketlar ulushi
             </h3>
             <p className="text-xs text-slate-500">
               {currentData.label} bo'yicha eng ko'p tanlangan paketlar ulushi
@@ -725,7 +725,7 @@ export default function DashboardView() {
             <div>
               <h3 className="font-bold text-sm md:text-base text-slate-900 dark:text-white flex items-center gap-2">
                 <Flame className="w-4 h-4 text-orange-500" />
-                {t.chartPeakHoursTitle}
+                Soatbay gavjumlik xaritasi (Peak Hours)
               </h3>
               <p className="text-xs text-slate-500">
                 Hafta kunlari va soatlar kesimida gavjumlik (Aksiya va chegirmalar rejalashtirish uchun)
@@ -791,7 +791,7 @@ export default function DashboardView() {
           <div>
             <h3 className="font-bold text-sm md:text-base text-slate-900 dark:text-white flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-sky-500" />
-              {t.chartPaymentMethodsTitle}
+              {"To'lov turlari taqsimoti"}
             </h3>
             <p className="text-xs text-slate-500">
               {currentData.label} bo'yicha to'lov kanallari ulushi va summasi

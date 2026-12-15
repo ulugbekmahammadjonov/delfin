@@ -36,7 +36,6 @@ import {
 
 export default function StaffPage() {
   const {
-    t,
     userRole,
     staffMembers,
     staffShifts,
@@ -128,10 +127,10 @@ export default function StaffPage() {
         <div>
           <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <UserCheck className="w-6 h-6 text-sky-500" />
-            {t.staffTitle || 'Xodimlar va Soatbay Ish Haqi'}
+            Xodimlar va Soatbay Ish Haqi
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t.staffSubtitle || 'Kunlik davomat, ishdan tashqari tanaffuslar, kassadan olingan avanslar va oylik vedomost'}
+            Kunlik davomat, ishdan tashqari tanaffuslar, kassadan olingan avanslar va oylik vedomost
           </p>
         </div>
 
