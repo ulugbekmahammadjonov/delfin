@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { Client, Session, PaymentStatus, PaymentMethod, SessionType } from '@/shared/types';
-import { formatTime24, formatSum } from '@/shared/utils/dateUtils';
+import { formatTime24, formatSum, getCurrentDateString, formatDateDDMMYYYY, formatBookingDateRelative } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import { EditBookingModal } from '@/features/booking';
 import {
@@ -38,6 +38,7 @@ export default function RegistrationView() {
     currentTime,
     addSession,
     extendSessionTime,
+    paySessionDebt,
     finishSession,
     startBookingSession,
     cancelBooking,
@@ -53,18 +54,17 @@ export default function RegistrationView() {
   const [matchedClient, setMatchedClient] = useState<Client | null>(null);
   const [phoneSuggestions, setPhoneSuggestions] = useState<Client[]>([]);
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState<boolean>(false);
-  const [guestsCount, setGuestsCount] = useState<number>(4);
+  const [guestsCount, setGuestsCount] = useState<string>('1');
   const [isCapacityModalOpen, setIsCapacityModalOpen] = useState<boolean>(false);
   const [editingBooking, setEditingBooking] = useState<Session | null>(null);
   const [visitType, setVisitType] = useState<SessionType>('instant');
-  const [bookingDate, setBookingDate] = useState<string>('Bugun');
+  const [bookingDate, setBookingDate] = useState<string>(() => getCurrentDateString());
   const [bookingTime, setBookingTime] = useState<string>('14:30');
   const [selectedRoomId, setSelectedRoomId] = useState<string>('');
   const [isExclusive, setIsExclusive] = useState<boolean>(false);
   const [durationOption, setDurationOption] = useState<string>('1.5');
   const [customHours, setCustomHours] = useState<string>('3');
   const [customPrice, setCustomPrice] = useState<string>('');
-  const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('full');
   const [depositAmount, setDepositAmount] = useState<string>('100000');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -227,7 +227,7 @@ export default function RegistrationView() {
       ? parseFloat(customHours) || 1
       : parseFloat(durationOption);
 
-  const baseTariffPrice =
+  const perPersonTariffPrice =
     durationOption === '1'
       ? tariffs.hour1
       : durationOption === '1.5'
@@ -248,22 +248,71 @@ export default function RegistrationView() {
     ? (selectedRoom?.capacity || 7)
     : activeInSelectedRoom.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
   const remainingSpotsInRoom = selectedRoom ? Math.max(0, selectedRoom.capacity - currentOcc) : 0;
-  const totalGuestsAfterAdd = currentOcc + guestsCount;
+  const guestsCountNum = Math.max(1, parseInt(guestsCount, 10) || 1);
+  const totalGuestsAfterAdd = currentOcc + guestsCountNum;
   const isExceedingCapacity = Boolean(selectedRoom && (roomHasActiveExclusive || totalGuestsAfterAdd > selectedRoom.capacity));
   const excessCount = selectedRoom ? Math.max(0, totalGuestsAfterAdd - selectedRoom.capacity) : 0;
 
-  // Billing guests calculation: if booking and isExclusive, client pays for full room capacity!
+  // Billing & time-overlap calculation
   const isExclusiveActive = visitType === 'booking' && isExclusive;
-  const billingGuests = isExclusiveActive && selectedRoom ? Math.max(guestsCount, selectedRoom.capacity) : guestsCount;
-  const extraGuests = Math.max(0, billingGuests - tariffs.includedGuestsStandard);
-  const extraGuestPrice = extraGuests * tariffs.extraPersonPerHour * Math.ceil(effectiveHours);
+
+  const getTargetWindow = (): { startMs: number; endMs: number } => {
+    const durMs = Math.max(0.5, effectiveHours) * 3600 * 1000;
+    if (visitType === 'booking') {
+      const target = new Date();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) {
+        const [y, m, d] = bookingDate.split('-').map(Number);
+        target.setFullYear(y, m - 1, d);
+      }
+      if (/^\d{1,2}:\d{2}$/.test(bookingTime)) {
+        const [h, min] = bookingTime.split(':').map(Number);
+        target.setHours(h, min, 0, 0);
+      }
+      const startMs = target.getTime();
+      return { startMs, endMs: startMs + durMs };
+    }
+    const startMs = currentTime;
+    return { startMs, endMs: startMs + durMs };
+  };
+
+  const targetWindow = getTargetWindow();
+  const overlappingInSelectedRoom = sessions.filter((s) => {
+    if (s.roomId !== selectedRoomId) return false;
+    if (s.status !== 'active' && s.status !== 'overtime' && s.status !== 'booking') return false;
+    let exStart = s.startTime ? new Date(s.startTime).getTime() : NaN;
+    if (isNaN(exStart) && s.bookingDate && /^\d{4}-\d{2}-\d{2}$/.test(s.bookingDate)) {
+      const d = new Date(`${s.bookingDate}T${s.bookingTime || '00:00'}:00`);
+      exStart = d.getTime();
+    }
+    if (isNaN(exStart)) return false;
+    let exEnd = s.endTime
+      ? new Date(s.endTime).getTime()
+      : exStart + (s.durationHours || 1.5) * 3600 * 1000;
+    if ((s.status === 'active' || s.status === 'overtime') && exEnd < currentTime) {
+      exEnd = currentTime;
+    }
+    return exStart < targetWindow.endMs && exEnd > targetWindow.startMs;
+  });
+
+  const windowHasExclusive = overlappingInSelectedRoom.some((s) => s.isExclusive);
+  const windowOcc = windowHasExclusive
+    ? (selectedRoom?.capacity || 7)
+    : overlappingInSelectedRoom.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
+  const totalGuestsInWindow = windowOcc + guestsCountNum;
+  const isExceedingInWindow = Boolean(
+    selectedRoom && (windowHasExclusive || totalGuestsInWindow > selectedRoom.capacity)
+  );
+  const billingGuests =
+    isExclusiveActive && selectedRoom
+      ? Math.max(guestsCountNum, selectedRoom.capacity)
+      : guestsCountNum;
+  const baseTariffPrice = perPersonTariffPrice * billingGuests;
 
   const isNinthBonusEligible = Boolean(matchedClient && matchedClient.visitsCount % 9 === 8);
-  const calculatedBase = baseTariffPrice + extraGuestPrice;
-  const calculatedTotal = isBonusSession
-    ? 0
-    : Math.max(0, calculatedBase - Number(discountAmount || 0));
-  const finalPrice = isBonusSession ? 0 : (customPrice !== '' ? Number(customPrice) : calculatedTotal);
+  const bonusDiscountAmount = isBonusSession ? perPersonTariffPrice : 0;
+  const calculatedTotal = Math.max(0, baseTariffPrice - bonusDiscountAmount);
+  const isFullyFreeBonus = isBonusSession && calculatedTotal === 0;
+  const finalPrice = isFullyFreeBonus ? 0 : (customPrice !== '' ? Number(customPrice) : calculatedTotal);
 
   const executeAddSession = async () => {
     setSubmitError(null);
@@ -271,8 +320,8 @@ export default function RegistrationView() {
     setIsRegModalOpen(false);
     setIsRegistering(true);
     const noteParts = [
-      isBonusSession ? "[9-TASHRIF BONUSI - BEPUL SEANS]" : '',
-      isExclusiveActive ? "[TO'LIQ BAND (EKSKLYUZIV)]" : '',
+      isBonusSession ? "[9-TASHRIF BONUSI - 1 KISHI BEPUL]" : '',
+      isExclusiveActive ? "[TO'LIQ BAND]" : '',
       notes.trim(),
     ].filter(Boolean);
 
@@ -280,22 +329,22 @@ export default function RegistrationView() {
       await addSession({
         clientName: clientName.trim(),
         phone: phone.trim(),
-        guestsCount: Number(guestsCount),
+        guestsCount: guestsCountNum,
         isExclusive: isExclusiveActive,
         isBonus: isBonusSession,
         isVip: durationOption === 'vip',
-        customPrice: isBonusSession ? 0 : customPrice !== '' ? Number(customPrice) : undefined,
-        discount: isBonusSession ? 0 : Number(discountAmount) || 0,
+        customPrice: isFullyFreeBonus ? 0 : customPrice !== '' ? Number(customPrice) : finalPrice,
+        discount: bonusDiscountAmount,
         roomId: selectedRoomId,
         roomName: selectedRoom ? selectedRoom.name : 'Sauna',
         type: visitType,
         durationHours: effectiveHours,
-        baseAmount: isBonusSession ? 0 : baseTariffPrice,
-        extraAmount: isBonusSession ? 0 : extraGuestPrice,
+        baseAmount: isFullyFreeBonus ? 0 : calculatedTotal,
+        extraAmount: 0,
         totalAmount: finalPrice,
-        paymentStatus: isBonusSession ? 'full' : paymentStatus,
+        paymentStatus: isFullyFreeBonus ? 'full' : paymentStatus,
         depositAmount: paymentStatus === 'deposit' ? Number(depositAmount) : 0,
-        paymentMethod: isBonusSession ? 'cash' : paymentMethod,
+        paymentMethod: isFullyFreeBonus ? 'cash' : paymentMethod,
         notes: noteParts.join(' '),
         bookingDate: visitType === 'booking' ? bookingDate : null,
         bookingTime: visitType === 'booking' ? bookingTime : null,
@@ -312,7 +361,8 @@ export default function RegistrationView() {
       setIsSuggestionsOpen(false);
       setNotes('');
       setCustomPrice('');
-      setDiscountAmount(0);
+      setGuestsCount('1');
+      setBookingDate(getCurrentDateString());
       setIsCapacityModalOpen(false);
       setIsExclusive(false);
       setIsBonusSession(false);
@@ -336,17 +386,27 @@ export default function RegistrationView() {
       return;
     }
 
-    if (roomHasActiveExclusive) {
-      alert("Diqqat: Ushbu sauna hozirda boshqa mijoz tomonidan to'liq (eksklyuziv) band qilingan! Boshqa mijoz qabul qilinmaydi.");
+    if (visitType === 'instant' && roomHasActiveExclusive) {
+      alert("Diqqat: Ushbu sauna hozirda boshqa mijoz tomonidan to'liq band qilingan! Boshqa mijoz qabul qilinmaydi.");
       return;
     }
 
-    if (isExclusiveActive && activeInSelectedRoom.length > 0) {
-      alert(`Diqqat: Ushbu saunada hozir boshqa mijozlar bor (${activeInSelectedRoom.reduce((acc, s) => acc + (s.guestsCount || 0), 0)} kishi). Saunani to'liq (eksklyuziv) band qilish uchun sauna mutlaqo bo'sh bo'lishi kerak!`);
+    if (visitType === 'booking' && windowHasExclusive) {
+      alert("Diqqat: Tanlangan vaqt oralig'ida sauna boshqa mijoz tomonidan to'liq band qilingan!");
       return;
     }
 
-    if (isExceedingCapacity) {
+    if (isExclusiveActive && overlappingInSelectedRoom.length > 0) {
+      alert(
+        `Diqqat: Tanlangan vaqt oralig'ida ushbu saunada boshqa mijozlar yoki bronlar bor (${overlappingInSelectedRoom.reduce(
+          (acc, s) => acc + (s.guestsCount || 0),
+          0
+        )} kishi). Saunani to'liq band qilish uchun bu vaqt oralig'i bo'sh bo'lishi kerak!`
+      );
+      return;
+    }
+
+    if (visitType === 'booking' ? isExceedingInWindow : isExceedingCapacity) {
       setIsCapacityModalOpen(true);
       return;
     }
@@ -360,8 +420,10 @@ export default function RegistrationView() {
     }
 
     if (session.status === 'booking') {
+      const dateLabel = formatBookingDateRelative(session.bookingDate, session.startTime);
+      const timeLabel = formatTime24(session.bookingTime || session.startTime);
       return {
-        label: `${session.bookingDate} ${formatTime24(session.bookingTime)}`,
+        label: `${dateLabel} ${timeLabel}`.trim(),
         statusClass: 'text-sky-500 font-bold',
         isBooking: true,
         isOvertime: false,
@@ -484,13 +546,14 @@ export default function RegistrationView() {
               <th className="py-3 px-4">Sauna & Soni</th>
               <th className="py-3 px-4">Vaqt / Taymer</th>
               <th className="py-3 px-4 text-right">To'lov</th>
+              <th className="py-3 px-4 text-right">Qarz</th>
               <th className="py-3 px-4 text-right">Amallar</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {items.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
+                <td colSpan={7} className="py-8 text-center text-slate-400 text-xs">
                   {emptyText}
                 </td>
               </tr>
@@ -548,7 +611,7 @@ export default function RegistrationView() {
                         </span>
                         {session.isExclusive && (
                           <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-500 text-white">
-                            Eksklyuziv
+                            BAND
                           </span>
                         )}
                         {session.isBonus && (
@@ -617,6 +680,36 @@ export default function RegistrationView() {
                     </td>
 
                     <td className="py-3 px-4 text-right whitespace-nowrap">
+                      {(session.extraDebt || 0) > 0 ? (
+                        <div className="inline-flex flex-col items-end gap-1">
+                          <span className="font-mono font-extrabold text-rose-600 dark:text-rose-400">
+                            +{formatSum(session.extraDebt)} UZS
+                          </span>
+                          <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 cursor-pointer select-none bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors">
+                            {rowActionLoading[session.id] === 'payDebt' ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <input
+                                type="checkbox"
+                                checked={false}
+                                disabled={Boolean(rowActionLoading[session.id])}
+                                onChange={() =>
+                                  runRowAction(session.id, 'payDebt', () =>
+                                    paySessionDebt(session.id)
+                                  )
+                                }
+                                className="w-3 h-3 rounded accent-emerald-600 cursor-pointer"
+                              />
+                            )}
+                            <span>To'landi</span>
+                          </label>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
                       {(() => {
                         const busyAction = rowActionLoading[session.id];
                         const isRowBusy = Boolean(busyAction);
@@ -669,15 +762,6 @@ export default function RegistrationView() {
                                 <button
                                   type="button"
                                   disabled={isRowBusy}
-                                  onClick={() => setActiveBarOrderSession(session)}
-                                  className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1 disabled:opacity-60"
-                                >
-                                  <ShoppingBag className="w-3 h-3" />
-                                  <span>+ Bar</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isRowBusy}
                                   onClick={() =>
                                     runRowAction(session.id, 'extend30', () =>
                                       extendSessionTime(session.id, 30)
@@ -723,7 +807,7 @@ export default function RegistrationView() {
                                   className="px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors disabled:opacity-60 inline-flex items-center gap-1"
                                 >
                                   {busyAction === 'cancel' && <Loader2 className="w-3 h-3 animate-spin" />}
-                                  <span>Bronni bekor qilish</span>
+                                  <span>Bekor qilish</span>
                                 </button>
                                 <button
                                   type="button"
@@ -1004,7 +1088,7 @@ export default function RegistrationView() {
                               </span>
                             </h4>
                             <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                              Mijoz 8 marta tashrif buyurgan. Ushbu 9-tashrif 100% bepul taqdim etiladi.
+                              Mijoz 8 marta tashrif buyurgan. Ushbu 9-tashrifda mijozning o'zi (1 kishi) bepul kiradi, hamrohlari uchun to'lov olinadi.
                             </p>
                           </div>
                         </div>
@@ -1018,7 +1102,7 @@ export default function RegistrationView() {
                           className="w-4 h-4 text-amber-600 rounded focus:ring-amber-500 border-amber-400 cursor-pointer"
                         />
                         <span className="text-xs font-extrabold text-amber-950 dark:text-amber-100">
-                          9-tashrif bonusini faollashtirish (Seans bepul — 100% chegirma)
+                          9-tashrif bonusini faollashtirish (1 kishi bepul)
                         </span>
                       </label>
                     </div>
@@ -1035,18 +1119,18 @@ export default function RegistrationView() {
                     className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 mb-1 whitespace-nowrap"
                   >
                     <Users className="w-3.5 h-3.5 text-sky-500" />
-                    {"Mehmonlar soni"}
+                    {"Mijozlar soni"}
                   </label>
                   <div className="relative">
                     <input
                       id="reg-guests-count"
-                      type="number"
-                      min={1}
-                      max={100}
+                      type="text"
+                      inputMode="numeric"
                       value={guestsCount}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value, 10);
-                        setGuestsCount(isNaN(val) ? 1 : Math.max(1, val));
+                      onChange={(e) => setGuestsCount(e.target.value.replace(/\D/g, ''))}
+                      onBlur={() => {
+                        const n = parseInt(guestsCount, 10);
+                        setGuestsCount(!n || n < 1 ? '1' : String(Math.min(100, n)));
                       }}
                       className="w-full pl-3 pr-12 py-2 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
                     />
@@ -1125,13 +1209,23 @@ export default function RegistrationView() {
                 <div className="grid grid-cols-2 gap-2 mt-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                   <div>
                     <span className="text-[10px] text-slate-400 block mb-0.5">Kelish sanasi</span>
-                    <input
-                      type="text"
-                      value={bookingDate}
-                      onChange={(e) => setBookingDate(e.target.value)}
-                      placeholder="Bugun / 2026-10-27"
-                      className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-medium"
-                    />
+                    <div className="relative">
+                      <div className="w-full text-xs p-1.5 pr-7 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-medium text-slate-900 dark:text-white flex items-center justify-between">
+                        <span>{formatDateDDMMYYYY(bookingDate)}</span>
+                        <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                      </div>
+                      <input
+                        type="date"
+                        value={bookingDate}
+                        onChange={(e) => setBookingDate(e.target.value || getCurrentDateString())}
+                        onClick={(e) => {
+                          try {
+                            (e.currentTarget as HTMLInputElement).showPicker?.();
+                          } catch {}
+                        }}
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      />
+                    </div>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 block mb-0.5">Kelish soati (24-soatlik)</span>
@@ -1169,7 +1263,7 @@ export default function RegistrationView() {
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                         <Lock className="w-3.5 h-3.5 text-amber-500" />
-                        <span>Saunani to'liq band qilish (Eksklyuziv bron)</span>
+                        <span>Saunani to'liq band qilish (BAND)</span>
                       </span>
                       {isExclusive && (
                         <span className="text-[10px] bg-amber-500 text-white font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wider">
@@ -1195,7 +1289,7 @@ export default function RegistrationView() {
               <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs space-y-1">
                 <div className="flex items-center gap-1.5 font-bold">
                   <Lock className="w-4 h-4 text-rose-600 flex-shrink-0" />
-                  <span>Sauna to'liq (eksklyuziv) band qilingan!</span>
+                  <span>Sauna to'liq BAND qilingan!</span>
                 </div>
                 <p className="text-[11px] text-rose-700 dark:text-rose-300 leading-snug">
                   Ushbu sauna boshqa mijoz tomonidan to'liq yopilgan. Seans tugaguncha unga yangi mijoz qabul qilib bo'lmaydi.
@@ -1230,126 +1324,114 @@ export default function RegistrationView() {
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500 dark:text-slate-400">
-                  {"Standart tarif bo'yicha hisoblandi"}:
+            {isBonusSession && (
+              <div className="flex justify-between items-center text-xs text-amber-950 dark:text-amber-200 font-extrabold bg-gradient-to-r from-amber-100 to-yellow-100 dark:from-amber-950/70 dark:to-yellow-950/50 p-2.5 rounded-xl border border-amber-300 dark:border-amber-700 animate-pulse">
+                <span className="flex items-center gap-1.5">
+                  <span>🎁</span>
+                  <span>9-tashrif Bonusi (1 kishi BEPUL):</span>
                 </span>
-                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                  {formatSum(baseTariffPrice + extraGuestPrice)} UZS
+                <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                  -{formatSum(bonusDiscountAmount)} UZS
                 </span>
               </div>
+            )}
 
-              {isBonusSession && (
-                <div className="flex justify-between items-center text-xs text-amber-950 dark:text-amber-200 font-extrabold bg-gradient-to-r from-amber-100 to-yellow-100 dark:from-amber-950/70 dark:to-yellow-950/50 p-2.5 rounded-xl border border-amber-300 dark:border-amber-700 animate-pulse">
-                  <span className="flex items-center gap-1.5">
-                    <span>🎁</span>
-                    <span>9-tashrif Bonusi (100% BEPUL):</span>
-                  </span>
-                  <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                    -{formatSum(baseTariffPrice + extraGuestPrice)} UZS
-                  </span>
-                </div>
-              )}
-
-              {visitType === 'booking' && isExclusive && selectedRoom && (
-                <div className="flex justify-between items-center text-xs text-amber-700 dark:text-amber-300 font-bold bg-amber-50 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-300/60 dark:border-amber-700/60">
-                  <span className="flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-amber-500" />
-                    <span>To'liq sauna hisobi ({selectedRoom.capacity} kishilik):</span>
-                  </span>
-                  <span className="font-mono">{formatSum(baseTariffPrice + extraGuestPrice)} UZS</span>
-                </div>
-              )}
-
-              {extraGuests > 0 && !(visitType === 'booking' && isExclusive) && (
-                <div className="flex justify-between items-center text-[11px] text-slate-500">
-                  <span>+{extraGuests} qo'shimcha kishi ustamasi:</span>
-                  <span className="font-mono">+{formatSum(extraGuestPrice)} UZS</span>
-                </div>
-              )}
-
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-700 grid grid-cols-2 gap-2">
-                <div>
-                  <span className="text-[10px] text-slate-400 block mb-0.5">Qo'lda summa (agar kerak bo'lsa):</span>
-                  <FormattedNumberInput
-                    allowEmpty
-                    value={customPrice}
-                    onValueChange={(num, fmt) => setCustomPrice(fmt ? String(num) : '')}
-                    placeholder="Standart narx"
-                    className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono"
-                  />
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-400 block mb-0.5">Chegirma (UZS):</span>
-                  <FormattedNumberInput
-                    value={discountAmount}
-                    onValueChange={(num) => setDiscountAmount(num)}
-                    placeholder="0"
-                    className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <div>
-                  <span className="text-[10px] text-slate-400 block mb-0.5">{"To'lov holati"}:</span>
-                  <select
-                    value={paymentStatus}
-                    onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
-                    className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-semibold cursor-pointer"
-                  >
-                    <option value="full">{"To'liq to'landi"}</option>
-                    <option value="deposit">{"Oldindan to'lov (Zalog)"}</option>
-                    <option value="postpaid">{"Chiqishda to'lanadi"}</option>
-                  </select>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-400 block mb-0.5">{"To'lov usuli"}:</span>
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                    className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-semibold cursor-pointer"
-                  >
-                    <option value="cash">Naqd pul</option>
-                    <option value="card">Plastik karta</option>
-                    <option value="qr">Click / Payme</option>
-                    <option value="mixed">Aralash to'lov</option>
-                  </select>
-                </div>
-              </div>
-
-              {paymentStatus === 'deposit' && (
-                <div>
-                  <span className="text-[10px] text-slate-400 block mb-0.5">Olingan zalog summasi (UZS):</span>
-                  <FormattedNumberInput
-                    allowEmpty
-                    value={depositAmount}
-                    onValueChange={(num, fmt) => setDepositAmount(fmt ? String(num) : '')}
-                    placeholder="100 000"
-                    className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono font-bold text-sky-600"
-                  />
-                </div>
-              )}
-
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center">
-                <span className="font-extrabold text-xs text-slate-800 dark:text-slate-100">
-                  {"Yakuniy summa"}:
+            {visitType === 'booking' && isExclusive && selectedRoom && (
+              <div className="flex justify-between items-center text-xs text-amber-700 dark:text-amber-300 font-bold bg-amber-50 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-300/60 dark:border-amber-700/60">
+                <span className="flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-amber-500" />
+                  <span>To'liq sauna hisobi ({selectedRoom.capacity} kishilik):</span>
                 </span>
-                {isBonusSession ? (
-                  <span className="font-mono font-black text-base text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                <span className="font-mono">{formatSum(baseTariffPrice)} UZS</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  {"To'lov holati"}
+                </label>
+                <select
+                  value={paymentStatus}
+                  onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
+                  className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                >
+                  <option value="full">{"To'liq to'landi"}</option>
+                  <option value="deposit">{"Oldindan to'lov (Zalog)"}</option>
+                  <option value="postpaid">{"Chiqishda to'lanadi"}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  {"To'lov usuli"}
+                </label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                  className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                >
+                  <option value="cash">Naqd pul</option>
+                  <option value="card">Plastik karta</option>
+                  <option value="qr">Click / Payme</option>
+                  <option value="mixed">Aralash to'lov</option>
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-slate-700 dark:text-slate-300">
+                    {"Yakuniy summa"}
+                  </label>
+                  {!isFullyFreeBonus && customPrice !== '' && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomPrice('')}
+                      title="Standart tarifga qaytarish"
+                      className="text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline inline-flex items-center gap-0.5"
+                    >
+                      <RefreshCw className="w-2.5 h-2.5" />
+                      <span>Tarif</span>
+                    </button>
+                  )}
+                </div>
+                {isFullyFreeBonus ? (
+                  <div className="w-full px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 font-mono font-black text-sm text-amber-600 dark:text-amber-400 flex items-center justify-between">
                     <span>0 UZS</span>
-                    <span className="text-[10px] bg-amber-500 text-white px-2 py-0.5 rounded-md font-black uppercase">
+                    <span className="text-[10px] bg-amber-500 text-white px-1.5 py-0.5 rounded font-black uppercase">
                       BEPUL
                     </span>
-                  </span>
+                  </div>
                 ) : (
-                  <span className="font-mono font-extrabold text-base text-cyan-600 dark:text-cyan-400">
-                    {formatSum(finalPrice)} UZS
-                  </span>
+                  <div className="relative">
+                    <FormattedNumberInput
+                      allowEmpty
+                      value={customPrice !== '' ? customPrice : calculatedTotal}
+                      onValueChange={(num, fmt) => setCustomPrice(fmt ? String(num) : '0')}
+                      className="w-full pl-3 pr-11 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-bold text-sm text-cyan-600 dark:text-cyan-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-slate-400 pointer-events-none">
+                      UZS
+                    </span>
+                  </div>
                 )}
               </div>
             </div>
+
+            {paymentStatus === 'deposit' && (
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  Olingan zalog summasi (UZS)
+                </label>
+                <FormattedNumberInput
+                  allowEmpty
+                  value={depositAmount}
+                  onValueChange={(num, fmt) => setDepositAmount(fmt ? String(num) : '')}
+                  placeholder="100 000"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-bold text-sm text-sky-600 dark:text-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+            )}
 
             <div>
               <input
@@ -1382,7 +1464,7 @@ export default function RegistrationView() {
               {roomHasActiveExclusive ? (
                 <>
                   <Lock className="w-4 h-4" />
-                  <span>Sauna to'liq band (Eksklyuziv yopilgan)</span>
+                  <span>Sauna to'liq BAND qilingan</span>
                 </>
               ) : visitType === 'instant' ? (
                 <>
@@ -1392,7 +1474,7 @@ export default function RegistrationView() {
               ) : (
                 <>
                   <Calendar className="w-4 h-4" />
-                  <span>{isExclusive ? "Eksklyuziv bronni saqlash (Sauna yopiladi)" : "Bandlovni Saqlash (Bron)"}</span>
+                  <span>{isExclusive ? "To'liq BAND bronni saqlash (Sauna yopiladi)" : "Bandlovni Saqlash (Bron)"}</span>
                 </>
               )}
             </button>

@@ -5,7 +5,7 @@ from .models import TariffSettings, StaffPayrollSettings, ActionLog
 class TariffSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = TariffSettings
-        fields = ('hour1', 'hour1_5', 'hour2', 'vip', 'extra_person_per_hour', 'included_guests_standard')
+        fields = ('hour1', 'hour1_5', 'hour2', 'vip')
 
 
 class StaffPayrollSettingsSerializer(serializers.ModelSerializer):

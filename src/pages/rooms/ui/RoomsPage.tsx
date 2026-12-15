@@ -133,7 +133,7 @@ export default function RoomsView() {
                   ) : isExclusiveOccupied ? (
                     <>
                       <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                      <span>Eksklyuziv band (0/{room.capacity} ta bo'sh joy)</span>
+                      <span>To'liq BAND (0/{room.capacity} ta bo'sh joy)</span>
                     </>
                   ) : isPartial ? (
                     <>
@@ -230,7 +230,7 @@ export default function RoomsView() {
                             {s.isExclusive && (
                               <span className="text-[10px] font-black text-amber-600 dark:text-amber-400 flex items-center gap-0.5">
                                 <Lock className="w-2.5 h-2.5" />
-                                Eksklyuziv
+                                BAND
                               </span>
                             )}
                             <span className="font-mono font-bold text-slate-700 dark:text-slate-300">

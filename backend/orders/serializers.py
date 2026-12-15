@@ -37,6 +37,7 @@ class OrderListSerializer(serializers.ModelSerializer):
             'is_full_booking',
             'order_type',
             'price',
+            'extra_debt',
             'discount',
             'payment_amount',
             'payment_status',

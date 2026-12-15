@@ -49,6 +49,30 @@ class OrderRegistrationView(APIView):
             end_dt = now + timedelta(hours=duration)
             order_status = 'active'
 
+        # Check time-range overlap with active & booking orders in the same room
+        is_exclusive = bool(data.get('is_exclusive', False))
+        room_orders = Order.objects.filter(room=room, status__in=['active', 'booking'])
+        overlapping = []
+        for existing in room_orders:
+            ex_start = existing.start_datatime or existing.created_at
+            ex_end = existing.end_datatime or (ex_start + timedelta(hours=float(existing.duration_hours or 1.5)))
+            if existing.status == 'active' and ex_end < now:
+                ex_end = now
+            if ex_start < end_dt and ex_end > start_dt:
+                overlapping.append(existing)
+
+        if any(o.is_exclusive for o in overlapping):
+            return api_error(
+                message="Tanlangan vaqt oralig'ida sauna to'liq (eksklyuziv) band qilingan!",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if is_exclusive and overlapping:
+            return api_error(
+                message="Tanlangan vaqt oralig'ida boshqa mijozlar yoki bronlar mavjud. To'liq (eksklyuziv) band qilish uchun bu vaqt oralig'i bo'sh bo'lishi kerak!",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
         custom_price = data.get('custom_price')
         if custom_price is not None:
             computed_price = float(custom_price)
@@ -181,15 +205,42 @@ class OrderCancelView(APIView):
 
 class OrderExtendView(APIView):
     def post(self, request, pk):
+        from settings_app.models import TariffSettings
+
         order = get_object_or_404(Order, pk=pk)
         extra_minutes = int(request.data.get('extra_minutes', 30)) if request.data else 30
         base_end = order.end_datatime or timezone.now()
         order.end_datatime = base_end + timedelta(minutes=extra_minutes)
         order.duration_hours = round(order.duration_hours + (extra_minutes / 60.0), 2)
         order.status = 'active'
-        order.save(update_fields=['end_datatime', 'duration_hours', 'status', 'updated_at'])
+
+        tariff = TariffSettings.get_solo()
+        billing_guests = (
+            max(order.person_count, order.room.capacity)
+            if order.is_exclusive
+            else max(1, order.person_count)
+        )
+        added_cost = round(float(tariff.hour1) * (extra_minutes / 60.0) * billing_guests)
+        order.extra_debt = float(order.extra_debt or 0) + added_cost
+
+        order.save(update_fields=['end_datatime', 'duration_hours', 'status', 'extra_debt', 'updated_at'])
         order.room.recalculate_status()
-        return Response(status=status.HTTP_200_OK)
+        return api_success(data=OrderListSerializer(order).data)
+
+
+class OrderPayDebtView(APIView):
+    def post(self, request, pk):
+        order = get_object_or_404(Order, pk=pk)
+        debt = float(order.extra_debt or 0)
+        if debt > 0:
+            order.price = float(order.price or 0) + debt
+            order.payment_amount = float(order.payment_amount or 0) + debt
+            order.extra_debt = 0
+            order.save(update_fields=['price', 'payment_amount', 'extra_debt', 'updated_at'])
+            if order.client:
+                order.client.total_spent = float(order.client.total_spent or 0) + debt
+                order.client.save(update_fields=['total_spent'])
+        return api_success(data=OrderListSerializer(order).data)
 
 
 class OrderFinishView(APIView):

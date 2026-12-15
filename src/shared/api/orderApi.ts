@@ -23,6 +23,7 @@ export interface BackendOrder {
   is_full_booking?: boolean;
   order_type?: string;
   price?: number;
+  extra_debt?: number;
   discount?: number;
   payment_amount?: number;
   payment_status?: string;
@@ -94,6 +95,7 @@ export function mapBackendOrderToSession(order: BackendOrder): Session {
     completedAt: order.finished_datatime || null,
     baseAmount: price,
     extraAmount: 0,
+    extraDebt: Number(order.extra_debt) || 0,
     barOrders: Array.isArray(order.bar_orders) ? order.bar_orders : [],
     barTotal: Number(order.bar_total) || 0,
     totalAmount,
@@ -162,6 +164,15 @@ export const orderApi = {
     return apiRequest<null>(`/order/${id}/extend/`, {
       method: 'POST',
       body: JSON.stringify({ extra_minutes: extraMinutes }),
+    });
+  },
+
+  /**
+   * POST /order/{id}/pay-debt/
+   */
+  payDebt(id: string | number): Promise<ApiEnvelope<BackendOrder>> {
+    return apiRequest<BackendOrder>(`/order/${id}/pay-debt/`, {
+      method: 'POST',
     });
   },
 

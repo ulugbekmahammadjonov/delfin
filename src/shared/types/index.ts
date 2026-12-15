@@ -5,8 +5,6 @@ export interface Tariffs {
   hour1_5: number;
   hour2: number;
   vip: number;
-  extraPersonPerHour: number;
-  includedGuestsStandard: number;
 }
 
 export type RoomType = 'standard' | 'family' | 'vip';
@@ -88,6 +86,7 @@ export interface Session {
   endTime?: string | null;
   baseAmount: number;
   extraAmount: number;
+  extraDebt?: number;
   barOrders: BarOrderItem[];
   barTotal: number;
   totalAmount: number;
@@ -194,6 +193,7 @@ export interface AppContextType {
   addSession: (sessionData: Partial<Session> & { clientName: string; phone: string }) => Promise<Session | void> | Session;
   updateSession: (sessionId: string, updates: Partial<Session>) => void;
   extendSessionTime: (sessionId: string, extraMinutes: number) => Promise<void> | void;
+  paySessionDebt: (sessionId: string) => Promise<void> | void;
   finishSession: (sessionId: string) => Promise<void> | void;
   startBookingSession: (sessionId: string) => Promise<void> | void;
   cancelBooking: (sessionId: string, reason?: string) => Promise<void> | void;
@@ -227,6 +227,8 @@ export interface AppContextType {
   setActiveReceiptSession: (session: Session | null) => void;
   activeBarOrderSession: Session | null;
   setActiveBarOrderSession: (session: Session | null) => void;
+  activeBookingReminder: Session | null;
+  dismissBookingReminder: (calledClient?: boolean) => void;
   isShiftModalOpen: boolean;
   setIsShiftModalOpen: (open: boolean) => void;
   quickRegPrefill: any;

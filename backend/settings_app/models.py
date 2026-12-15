@@ -6,8 +6,6 @@ class TariffSettings(models.Model):
     hour1_5 = models.FloatField(default=250000)
     hour2 = models.FloatField(default=320000)
     vip = models.FloatField(default=500000)
-    extra_person_per_hour = models.FloatField(default=30000)
-    included_guests_standard = models.PositiveIntegerField(default=4)
 
     @classmethod
     def get_solo(cls):

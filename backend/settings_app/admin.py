@@ -4,7 +4,7 @@ from .models import TariffSettings, StaffPayrollSettings, ActionLog
 
 @admin.register(TariffSettings)
 class TariffSettingsAdmin(admin.ModelAdmin):
-    list_display = ('id', 'hour1', 'hour1_5', 'hour2', 'vip', 'extra_person_per_hour')
+    list_display = ('id', 'hour1', 'hour1_5', 'hour2', 'vip')
 
 
 @admin.register(StaffPayrollSettings)

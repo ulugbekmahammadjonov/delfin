@@ -43,6 +43,7 @@ class Order(models.Model):
     is_bonus = models.BooleanField(default=False)
 
     price = models.FloatField(default=0)
+    extra_debt = models.FloatField(default=0)
     discount = models.PositiveIntegerField(default=0)
     payment_amount = models.FloatField(default=0)
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='not_paid')

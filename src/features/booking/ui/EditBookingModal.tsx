@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Session, Room, PaymentStatus, PaymentMethod } from '@/shared/types';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
+import { getCurrentDateString, formatDateDDMMYYYY } from '@/shared/utils/dateUtils';
 import {
   Calendar,
   Clock,
@@ -13,13 +14,15 @@ import {
   User,
   FileText,
   DollarSign,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 
 interface EditBookingModalProps {
   booking: Session | null;
   rooms: Room[];
   onClose: () => void;
-  onSave: (sessionId: string, updates: Partial<Session>) => void;
+  onSave: (sessionId: string, updates: Partial<Session>) => Promise<void> | void;
 }
 
 export default function EditBookingModal({
@@ -32,8 +35,18 @@ export default function EditBookingModal({
 
   const [clientName, setClientName] = useState<string>(booking.clientName || '');
   const [phone, setPhone] = useState<string>(booking.phone || '+998 ');
+  const normalizeBookingDate = (val?: string | null) => {
+    if (val && /^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
+    if (val === 'Ertaga') {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    return getCurrentDateString();
+  };
+
   const [roomId, setRoomId] = useState<string>(booking.roomId || (rooms[0]?.id ?? 'r1'));
-  const [bookingDate, setBookingDate] = useState<string>(booking.bookingDate || 'Bugun');
+  const [bookingDate, setBookingDate] = useState<string>(() => normalizeBookingDate(booking.bookingDate));
   const [bookingTime, setBookingTime] = useState<string>(booking.bookingTime || '14:30');
   const [durationHours, setDurationHours] = useState<number>(booking.durationHours || 2);
   const [guestsCount, setGuestsCount] = useState<number>(booking.guestsCount || 4);
@@ -43,13 +56,15 @@ export default function EditBookingModal({
   const [totalAmount, setTotalAmount] = useState<number>(booking.totalAmount || 0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(booking.paymentMethod || 'cash');
   const [notes, setNotes] = useState<string>(booking.notes || '');
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (booking) {
       setClientName(booking.clientName || '');
       setPhone(booking.phone || '+998 ');
       setRoomId(booking.roomId || (rooms[0]?.id ?? 'r1'));
-      setBookingDate(booking.bookingDate || 'Bugun');
+      setBookingDate(normalizeBookingDate(booking.bookingDate));
       setBookingTime(booking.bookingTime || '14:30');
       setDurationHours(booking.durationHours || 2);
       setGuestsCount(booking.guestsCount || 4);
@@ -62,7 +77,7 @@ export default function EditBookingModal({
     }
   }, [booking, rooms]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!clientName.trim()) {
@@ -78,24 +93,33 @@ export default function EditBookingModal({
     const selectedRoom = rooms.find((r) => r.id === roomId);
     const roomName = selectedRoom ? selectedRoom.name : booking.roomName;
 
-    onSave(booking.id, {
-      clientName: clientName.trim(),
-      phone: phone.trim(),
-      roomId,
-      roomName,
-      bookingDate: bookingDate.trim() || 'Bugun',
-      bookingTime: bookingTime.trim(),
-      durationHours: Number(durationHours),
-      guestsCount: Number(guestsCount),
-      isExclusive,
-      paymentStatus,
-      depositAmount: paymentStatus === 'deposit' ? Number(depositAmount) : 0,
-      totalAmount: Number(totalAmount),
-      paymentMethod,
-      notes: notes.trim(),
-    });
-
-    onClose();
+    setSaveError(null);
+    setIsSaving(true);
+    try {
+      await onSave(booking.id, {
+        clientName: clientName.trim(),
+        phone: phone.trim(),
+        roomId,
+        roomName,
+        bookingDate: bookingDate.trim() || getCurrentDateString(),
+        bookingTime: bookingTime.trim(),
+        durationHours: Number(durationHours),
+        guestsCount: Number(guestsCount),
+        isExclusive,
+        paymentStatus,
+        depositAmount: paymentStatus === 'deposit' ? Number(depositAmount) : 0,
+        totalAmount: Number(totalAmount),
+        paymentMethod,
+        notes: notes.trim(),
+      });
+      onClose();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : "Bronni yangilashda xatolik yuz berdi"
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -205,7 +229,7 @@ export default function EditBookingModal({
                 <div>
                   <span className="font-black text-amber-950 dark:text-amber-200 flex items-center gap-1">
                     <Lock className="w-3 h-3 text-amber-500" />
-                    <span>Saunani to'liq band qilish (Eksklyuziv yopish)</span>
+                    <span>Saunani to'liq band qilish (BAND)</span>
                   </span>
                   <p className="text-[10px] text-amber-700 dark:text-amber-400">
                     Boshqa mijoz kiritilmaydi, butun zal faqat shu mijozga beriladi.
@@ -222,13 +246,23 @@ export default function EditBookingModal({
                 <Calendar className="w-3.5 h-3.5 text-sky-500" />
                 <span>Kelish sanasi</span>
               </label>
-              <input
-                type="text"
-                value={bookingDate}
-                onChange={(e) => setBookingDate(e.target.value)}
-                placeholder="Bugun, Ertaga..."
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold focus:ring-2 focus:ring-sky-500 outline-none"
-              />
+              <div className="relative">
+                <div className="w-full px-3 py-2 pr-8 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold flex items-center justify-between">
+                  <span>{formatDateDDMMYYYY(bookingDate)}</span>
+                  <Calendar className="w-4 h-4 text-slate-400" />
+                </div>
+                <input
+                  type="date"
+                  value={bookingDate}
+                  onChange={(e) => setBookingDate(e.target.value || getCurrentDateString())}
+                  onClick={(e) => {
+                    try {
+                      (e.currentTarget as HTMLInputElement).showPicker?.();
+                    } catch {}
+                  }}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+              </div>
             </div>
 
             <div>
@@ -269,7 +303,7 @@ export default function EditBookingModal({
           <div>
             <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1 flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-sky-500" />
-              <span>Mehmonlar soni</span>
+              <span>Mijozlar soni</span>
             </label>
             <div className="flex items-center gap-2">
               <button
@@ -372,21 +406,39 @@ export default function EditBookingModal({
             />
           </div>
 
+          {saveError && (
+            <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{saveError}</span>
+            </div>
+          )}
+
           {/* Action Buttons */}
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
             <button
               type="button"
+              disabled={isSaving}
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="px-4 py-2.5 rounded-xl font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
             >
               Bekor qilish
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl font-black text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/25 transition-all flex items-center gap-2"
+              disabled={isSaving}
+              className="px-5 py-2.5 rounded-xl font-black text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/25 transition-all flex items-center gap-2 disabled:opacity-60"
             >
-              <Save className="w-4 h-4" />
-              <span>O'zgarishlarni saqlash</span>
+              {isSaving ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Saqlanmoqda...</span>
+                </>
+              ) : (
+                <>
+                  <Save className="w-4 h-4" />
+                  <span>O'zgarishlarni saqlash</span>
+                </>
+              )}
             </button>
           </div>
         </form>

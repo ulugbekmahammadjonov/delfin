@@ -225,6 +225,59 @@ export const getCurrentDateString = (): string => {
   return `${year}-${month}-${day}`;
 };
 
+export const formatDateDDMMYYYY = (isoDate: string | null | undefined): string => {
+  if (!isoDate) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+    const [y, m, d] = isoDate.split('-');
+    return `${d}.${m}.${y}`;
+  }
+  return isoDate;
+};
+
+/**
+ * Bron sanasini nisbiy formatlash:
+ * - Bugun -> "Bugun"
+ * - Ertaga -> "Ertaga"
+ * - Indinga -> "Indinga"
+ * - Undan o'tib ketsa yoki oldingi kun -> "KK.OO.YYYY"
+ */
+export const formatBookingDateRelative = (
+  bookingDate?: string | null,
+  fallbackIso?: string | null
+): string => {
+  let targetDate: Date | null = null;
+
+  if (bookingDate && /^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) {
+    const [y, m, d] = bookingDate.split('-').map(Number);
+    targetDate = new Date(y, m - 1, d);
+  } else if (fallbackIso) {
+    const parsed = new Date(fallbackIso);
+    if (!isNaN(parsed.getTime())) {
+      targetDate = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+    }
+  }
+
+  if (!targetDate) {
+    if (bookingDate === 'Bugun' || bookingDate === 'Ertaga' || bookingDate === 'Indinga') {
+      return bookingDate;
+    }
+    return bookingDate || 'Bugun';
+  }
+
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((targetDate.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
+
+  if (diffDays === 0) return 'Bugun';
+  if (diffDays === 1) return 'Ertaga';
+  if (diffDays === 2) return 'Indinga';
+
+  const dd = String(targetDate.getDate()).padStart(2, '0');
+  const mm = String(targetDate.getMonth() + 1).padStart(2, '0');
+  const yyyy = targetDate.getFullYear();
+  return `${dd}.${mm}.${yyyy}`;
+};
+
 export const getCurrentMonthString = (): string => {
   const now = new Date();
   const year = now.getFullYear();
