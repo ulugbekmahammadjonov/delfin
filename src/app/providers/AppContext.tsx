@@ -301,6 +301,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Modals
   const [activeReceiptSession, setActiveReceiptSession] = useState<Session | null>(null);
   const [activeBarOrderSession, setActiveBarOrderSession] = useState<Session | null>(null);
+  const [activeBookingReminder, setActiveBookingReminder] = useState<Session | null>(null);
+  const [remindedBookingIds, setRemindedBookingIds] = useState<Set<string>>(() => {
+    const saved = loadLocal<string[]>('reminded_bookings', []);
+    return new Set(Array.isArray(saved) ? saved : []);
+  });
   const [isShiftModalOpen, setIsShiftModalOpen] = useState<boolean>(false);
   const [quickRegPrefill, setQuickRegPrefill] = useState<any>(null);
 
@@ -343,12 +348,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               addLog(`DIQQAT: "${s.clientName}" (${s.roomName}) seans vaqti tugadi va overtime boshlandi!`);
             }
           }
+        } else if (
+          isAuthenticated &&
+          s.status === 'booking' &&
+          !remindedBookingIds.has(s.id)
+        ) {
+          const startMs = s.startTime
+            ? new Date(s.startTime).getTime()
+            : new Date(buildBookingIso(s.bookingDate, s.bookingTime)).getTime();
+          if (!isNaN(startMs)) {
+            const diffToStart = startMs - now;
+            if (diffToStart > 0 && diffToStart <= 30 * 60 * 1000) {
+              soundManager.playOvertimeDing();
+              setRemindedBookingIds((prev) => {
+                const next = new Set(prev).add(s.id);
+                saveLocal('reminded_bookings', Array.from(next));
+                return next;
+              });
+              setActiveBookingReminder((prev) => prev || s);
+            }
+          }
         }
       });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [sessions, alertedOvertimeIds]);
+  }, [sessions, alertedOvertimeIds, remindedBookingIds, isAuthenticated]);
 
   const addLog = (actionText: string) => {
     const nowTime = formatTime24(new Date());
@@ -705,13 +730,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const currentEnd = s.endTime ? new Date(s.endTime).getTime() : Date.now();
         const newEndTime = new Date(currentEnd + extraMinutes * 60000).toISOString();
         const extraHours = extraMinutes / 60;
-        const addedCost = Math.round((tariffs.hour1 / 1) * extraHours);
+        const addedCost = Math.round(tariffs.hour1 * extraHours * Math.max(1, s.guestsCount || 1));
 
         return {
           ...s,
           endTime: newEndTime,
           durationHours: s.durationHours + extraHours,
-          totalAmount: s.totalAmount + addedCost,
+          extraDebt: (s.extraDebt || 0) + addedCost,
           status: 'active' as const,
         };
       })
@@ -719,6 +744,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     soundManager.playSuccess();
     addLog(`Seans uzaytirildi (+${extraMinutes} daqiqa, ID: ${sessionId})`);
+  };
+
+  const paySessionDebt = async (sessionId: string) => {
+    const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
+    if (isServerOrder) {
+      setOrdersError(null);
+      try {
+        await orderApi.payDebt(sessionId);
+        await refreshOrders();
+        soundManager.playSuccess();
+        addLog(`Qo'shilgan vaqt qarzi to'landi (API ID: ${sessionId})`);
+        return;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Qarzni to'lashda xatolik";
+        setOrdersError(msg);
+        return;
+      }
+    }
+
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== sessionId) return s;
+        const debt = s.extraDebt || 0;
+        return {
+          ...s,
+          totalAmount: s.totalAmount + debt,
+          depositAmount: (s.depositAmount || 0) + debt,
+          extraDebt: 0,
+        };
+      })
+    );
+    soundManager.playSuccess();
+    addLog(`Qo'shilgan vaqt qarzi to'landi (ID: ${sessionId})`);
   };
 
   const finishSession = async (sessionId: string) => {
@@ -899,7 +957,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         addLog(`Bron ma'lumotlari yangilandi (API ID: ${sessionId})`);
         return;
       } catch (err) {
-        console.warn('Order update API error:', err);
+        const msg = err instanceof Error ? err.message : "Bron ma'lumotlarini yangilashda xatolik";
+        setOrdersError(msg);
+        throw err;
       }
     }
 
@@ -1233,6 +1293,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         refreshOrders,
         addSession,
         extendSessionTime,
+        paySessionDebt,
         finishSession,
         startBookingSession,
         cancelBooking,
@@ -1263,6 +1324,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setActiveReceiptSession,
         activeBarOrderSession,
         setActiveBarOrderSession,
+        activeBookingReminder,
+        dismissBookingReminder: (calledClient?: boolean) => {
+          if (calledClient && activeBookingReminder) {
+            addLog(
+              `Bron eslatmasi: "${activeBookingReminder.clientName}" (${activeBookingReminder.phone}) ga qo'ng'iroq qilindi.`
+            );
+          }
+          setActiveBookingReminder(null);
+        },
         isShiftModalOpen,
         setIsShiftModalOpen,
         quickRegPrefill,

@@ -239,8 +239,6 @@ export const settingsApi = {
         hour1_5: t.hour1_5,
         hour2: t.hour2,
         vip: t.vip,
-        extra_person_per_hour: t.extraPersonPerHour,
-        included_guests_standard: t.includedGuestsStandard,
       }),
     });
   },
@@ -278,8 +276,6 @@ export function mapBackendTariffs(d: any): Tariffs {
     hour1_5: Number(d.hour1_5) || 250000,
     hour2: Number(d.hour2) || 320000,
     vip: Number(d.vip) || 500000,
-    extraPersonPerHour: Number(d.extra_person_per_hour) || 30000,
-    includedGuestsStandard: Number(d.included_guests_standard) || 4,
   };
 }
 

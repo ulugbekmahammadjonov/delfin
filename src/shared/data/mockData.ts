@@ -15,8 +15,6 @@ export const initialTariffs: Tariffs = {
   hour1_5: 250000,
   hour2: 320000,
   vip: 500000,
-  extraPersonPerHour: 30000,
-  includedGuestsStandard: 4,
 };
 
 export const getFreshRooms = (): Room[] => [

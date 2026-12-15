@@ -48,7 +48,6 @@ export default function SettingsView() {
   const [hour1_5, setHour1_5] = useState<string>(() => formatNumberInput(tariffs.hour1_5));
   const [hour2, setHour2] = useState<string>(() => formatNumberInput(tariffs.hour2));
   const [vip, setVip] = useState<string>(() => formatNumberInput(tariffs.vip));
-  const [extraPerson, setExtraPerson] = useState<string>(() => formatNumberInput(tariffs.extraPersonPerHour));
   const [isEditingTariffs, setIsEditingTariffs] = useState<boolean>(false);
 
   useEffect(() => {
@@ -56,8 +55,7 @@ export default function SettingsView() {
     setHour1_5(formatNumberInput(tariffs.hour1_5));
     setHour2(formatNumberInput(tariffs.hour2));
     setVip(formatNumberInput(tariffs.vip));
-    setExtraPerson(formatNumberInput(tariffs.extraPersonPerHour));
-  }, [tariffs.hour1, tariffs.hour1_5, tariffs.hour2, tariffs.vip, tariffs.extraPersonPerHour]);
+  }, [tariffs.hour1, tariffs.hour1_5, tariffs.hour2, tariffs.vip]);
 
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
   const [botPrompt, setBotPrompt] = useState<string>('status');
@@ -134,14 +132,12 @@ export default function SettingsView() {
       hour1_5: parseFormattedNumber(hour1_5),
       hour2: parseFormattedNumber(hour2),
       vip: parseFormattedNumber(vip),
-      extraPersonPerHour: parseFormattedNumber(extraPerson),
     };
     setTariffs(updated);
     setHour1(formatNumberInput(updated.hour1));
     setHour1_5(formatNumberInput(updated.hour1_5));
     setHour2(formatNumberInput(updated.hour2));
     setVip(formatNumberInput(updated.vip));
-    setExtraPerson(formatNumberInput(updated.extraPersonPerHour));
     setIsEditingTariffs(false);
     addLog("Super Admin tomonidan standart xizmat tariflari yangilandi.");
     setSavedSuccess(true);
@@ -247,7 +243,6 @@ export default function SettingsView() {
                       setHour1_5(formatNumberInput(tariffs.hour1_5));
                       setHour2(formatNumberInput(tariffs.hour2));
                       setVip(formatNumberInput(tariffs.vip));
-                      setExtraPerson(formatNumberInput(tariffs.extraPersonPerHour));
                       setIsEditingTariffs(false);
                     }}
                     className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition-colors"
@@ -334,24 +329,6 @@ export default function SettingsView() {
                   />
                   <span className="absolute right-3 top-2.5 text-slate-400 font-mono text-[10px]">UZS</span>
                 </div>
-              </div>
-            </div>
-
-            <div>
-              <label className="font-semibold block mb-1">
-                {"1 kishi uchun qo'shimcha soatlik to'lov"} (4 kishidan ortiq bo'lsa):
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={extraPerson}
-                  onChange={(e) => setExtraPerson(formatNumberInput(e.target.value))}
-                  disabled={!isEditingTariffs || userRole !== 'super_admin'}
-                  required
-                  className="w-full px-3 py-2 pr-20 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm disabled:opacity-70 disabled:cursor-not-allowed"
-                />
-                <span className="absolute right-3 top-2.5 text-slate-400 font-mono text-[10px]">UZS / soat</span>
               </div>
             </div>
 
