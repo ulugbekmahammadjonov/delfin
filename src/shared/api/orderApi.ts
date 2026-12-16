@@ -46,6 +46,9 @@ function mapPaymentStatus(raw?: string): PaymentStatus {
 
 function mapOrderStatus(order: BackendOrder): SessionStatus {
   const s = (order.status || '').toLowerCase();
+  if (s === 'cancelled' || s === 'canceled') {
+    return 'cancelled';
+  }
   if (
     s === 'completed' ||
     s === 'finished' ||
@@ -96,7 +99,8 @@ export function mapBackendOrderToSession(order: BackendOrder): Session {
     durationHours: Number(order.duration_hours) || 1,
     startTime: startIso,
     endTime: order.end_datatime || null,
-    completedAt: order.finished_datatime || null,
+    completedAt:
+      order.finished_datatime || (status === 'cancelled' ? order.updated_at || null : null),
     baseAmount: price,
     extraAmount: 0,
     extraDebt: Number(order.extra_debt) || 0,
