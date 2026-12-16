@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { Client, ClientVisit } from '@/shared/types';
 import { formatTime24, formatSum } from '@/shared/utils/dateUtils';
+import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import {
   Users,
   Award,
@@ -19,10 +20,13 @@ import {
   FileText,
   DollarSign,
   TrendingUp,
+  PlusCircle,
+  CheckCircle2,
+  Loader2,
 } from 'lucide-react';
 
 export default function CrmView() {
-  const { clients, addToBlacklist, removeFromBlacklist } = useApp();
+  const { clients, addToBlacklist, removeFromBlacklist, manageClientDebt } = useApp();
 
   // Filter tabs: 'all' | 'bonus_eligible' | 'most_visits' | 'debtors' | 'blacklist'
   const [activeTab, setActiveTab] = useState<'all' | 'bonus_eligible' | 'most_visits' | 'debtors' | 'blacklist'>('all');
@@ -35,6 +39,49 @@ export default function CrmView() {
   const [detailClient, setDetailClient] = useState<Client | null>(null);
   const [selectedClientForBlacklist, setSelectedClientForBlacklist] = useState<Client | null>(null);
   const [blacklistReasonInput, setBlacklistReasonInput] = useState<string>('');
+  const [debtModal, setDebtModal] = useState<{ client: Client; action: 'add' | 'pay' } | null>(null);
+  const [debtAmountInput, setDebtAmountInput] = useState<number>(0);
+  const [debtNoteInput, setDebtNoteInput] = useState<string>('');
+  const [isDebtSubmitting, setIsDebtSubmitting] = useState<boolean>(false);
+  const [debtError, setDebtError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (detailClient) {
+      const fresh = clients.find((c) => c.id === detailClient.id);
+      if (fresh) setDetailClient(fresh);
+    }
+  }, [clients]);
+
+  const openDebtModal = (client: Client, action: 'add' | 'pay') => {
+    setDebtModal({ client, action });
+    setDebtAmountInput(action === 'pay' ? Math.round(client.debtAmount || 0) : 0);
+    setDebtNoteInput('');
+    setDebtError(null);
+  };
+
+  const handleConfirmDebt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!debtModal) return;
+    if (debtAmountInput <= 0) {
+      setDebtError("Summa 0 dan katta bo'lishi kerak");
+      return;
+    }
+    setIsDebtSubmitting(true);
+    setDebtError(null);
+    try {
+      await manageClientDebt(
+        debtModal.client.id,
+        debtModal.action,
+        debtAmountInput,
+        debtNoteInput.trim()
+      );
+      setDebtModal(null);
+    } catch (err) {
+      setDebtError(err instanceof Error ? err.message : "Amalni bajarishda xatolik");
+    } finally {
+      setIsDebtSubmitting(false);
+    }
+  };
 
   // Counts for tabs
   const allCount = clients.length;
@@ -573,6 +620,26 @@ export default function CrmView() {
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
+                            onClick={() => openDebtModal(client, 'add')}
+                            className="px-2 py-1.5 rounded-xl font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition-colors flex items-center gap-1"
+                            title="Mijozga qarz yozish"
+                          >
+                            <PlusCircle className="w-3.5 h-3.5" />
+                            <span>+ Qarz</span>
+                          </button>
+                          {hasDebt && (
+                            <button
+                              type="button"
+                              onClick={() => openDebtModal(client, 'pay')}
+                              className="px-2 py-1.5 rounded-xl font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition-colors flex items-center gap-1"
+                              title="Qarzni to'lash"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>To'lash</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
                             onClick={() => setDetailClient(client)}
                             className="px-2.5 py-1.5 rounded-xl font-bold text-sky-600 hover:text-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1"
                             title="Batafsil ma'lumot va 1 yillik tashriflar tarixi"
@@ -686,16 +753,43 @@ export default function CrmView() {
                 </div>
               )}
 
-              {/* Debt Alert if debtor */}
-              {(detailClient.debtAmount || 0) > 0 && (
-                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 flex items-center justify-between text-xs">
+              {/* Debt Alert / Actions */}
+              {(detailClient.debtAmount || 0) > 0 ? (
+                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 font-bold">
                     <AlertTriangle className="w-4 h-4 text-amber-600" />
-                    <span>Mijozning to'lanmagan qarzdorligi mavjud:</span>
+                    <span>To'lanmagan qarzdorlik:</span>
+                    <span className="font-mono font-black text-sm text-rose-600 dark:text-rose-400">
+                      {formatSum(detailClient.debtAmount)} UZS
+                    </span>
                   </div>
-                  <span className="font-mono font-black text-sm text-rose-600 dark:text-rose-400">
-                    {formatSum(detailClient.debtAmount)} UZS
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openDebtModal(detailClient, 'add')}
+                      className="px-2.5 py-1.5 rounded-xl font-bold bg-amber-600 hover:bg-amber-500 text-white transition-colors"
+                    >
+                      + Qarz qo'shish
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDebtModal(detailClient, 'pay')}
+                      className="px-2.5 py-1.5 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                    >
+                      Qarzni to'lash
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => openDebtModal(detailClient, 'add')}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5" />
+                    <span>+ Mijozga qarz yozish</span>
+                  </button>
                 </div>
               )}
 
@@ -967,6 +1061,114 @@ export default function CrmView() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Debt Add / Pay Modal */}
+      {debtModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
+          <form
+            onSubmit={handleConfirmDebt}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                {debtModal.action === 'add' ? (
+                  <PlusCircle className="w-5 h-5 text-amber-500" />
+                ) : (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                )}
+                <h2 className="font-extrabold text-base text-slate-900 dark:text-white">
+                  {debtModal.action === 'add' ? 'Mijozga Qarz Yozish' : "Qarzni To'lash (So'ndirish)"}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={isDebtSubmitting}
+                onClick={() => setDebtModal(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <div>
+                <div className="font-bold text-slate-900 dark:text-white">{debtModal.client.name}</div>
+                <div className="text-[11px] font-mono text-slate-500">{debtModal.client.phone}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] text-slate-400">Hozirgi qarz:</div>
+                <div className="font-mono font-black text-rose-600 dark:text-rose-400">
+                  {formatSum(debtModal.client.debtAmount || 0)} UZS
+                </div>
+              </div>
+            </div>
+
+            {debtError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-semibold">
+                {debtError}
+              </div>
+            )}
+
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {debtModal.action === 'add' ? 'Qarz summasi (UZS)' : "To'lanayotgan summa (UZS)"} *
+              </label>
+              <div className="relative">
+                <FormattedNumberInput
+                  allowEmpty
+                  value={debtAmountInput || ''}
+                  onValueChange={(num) => setDebtAmountInput(num)}
+                  placeholder="100 000"
+                  required
+                  className="w-full px-3 py-2.5 pr-12 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-bold text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-slate-400">
+                  UZS
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Izoh (ixtiyoriy)
+              </label>
+              <input
+                type="text"
+                value={debtNoteInput}
+                onChange={(e) => setDebtNoteInput(e.target.value)}
+                placeholder={
+                  debtModal.action === 'add'
+                    ? "Masalan: Bar yoki eski qarz..."
+                    : "Masalan: Naqd pul orqali to'ladi"
+                }
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isDebtSubmitting}
+                onClick={() => setDebtModal(null)}
+                className="flex-1 py-2.5 rounded-xl font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 disabled:opacity-50"
+              >
+                Bekor qilish
+              </button>
+              <button
+                type="submit"
+                disabled={isDebtSubmitting || debtAmountInput <= 0}
+                className={`flex-1 py-2.5 rounded-xl font-bold text-white shadow-md transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 ${
+                  debtModal.action === 'add'
+                    ? 'bg-amber-600 hover:bg-amber-500'
+                    : 'bg-emerald-600 hover:bg-emerald-500'
+                }`}
+              >
+                {isDebtSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{debtModal.action === 'add' ? "Qarzga qo'shish" : "To'lovni tasdiqlash"}</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

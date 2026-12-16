@@ -1,6 +1,7 @@
 from django.shortcuts import get_object_or_404
+from rest_framework import status
 from rest_framework.views import APIView
-from core.responses import api_success
+from core.responses import api_success, api_error
 from .models import Client
 from .serializers import ClientSerializer
 
@@ -30,4 +31,43 @@ class ClientUnblacklistView(APIView):
         client.blacklist_reason = None
         client.status = 'Mijoz'
         client.save(update_fields=['is_blacklisted', 'blacklist_reason', 'status'])
+        return api_success(data=ClientSerializer(client).data)
+
+
+class ClientDebtView(APIView):
+    def post(self, request, pk):
+        client = get_object_or_404(Client, pk=pk)
+        data = request.data or {}
+        action = str(data.get('action', '')).strip().lower()
+        try:
+            amount = float(data.get('amount') or 0)
+        except (TypeError, ValueError):
+            amount = 0
+
+        if action not in ('add', 'pay'):
+            return api_error(
+                message="action 'add' yoki 'pay' bo'lishi kerak.",
+                code='invalid',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        if amount <= 0:
+            return api_error(
+                message="Summa 0 dan katta bo'lishi kerak.",
+                code='invalid',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        note = str(data.get('note') or '').strip()
+        if action == 'add':
+            client.debt_amount = float(client.debt_amount or 0) + amount
+            if note:
+                prefix = f"[Qarz +{int(amount)}] {note}"
+                client.notes = f"{prefix}\n{client.notes}".strip() if client.notes else prefix
+        else:
+            client.debt_amount = max(0.0, float(client.debt_amount or 0) - amount)
+            if note:
+                prefix = f"[To'lov -{int(amount)}] {note}"
+                client.notes = f"{prefix}\n{client.notes}".strip() if client.notes else prefix
+
+        client.save(update_fields=['debt_amount', 'notes'])
         return api_success(data=ClientSerializer(client).data)
