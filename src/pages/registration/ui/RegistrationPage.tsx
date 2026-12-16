@@ -4,6 +4,7 @@ import { Client, Session, PaymentStatus, PaymentMethod, SessionType } from '@/sh
 import { formatTime24, formatSum, getCurrentDateString, formatDateDDMMYYYY, formatBookingDateRelative } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import { EditBookingModal } from '@/features/booking';
+import { SessionDetailModal } from '@/widgets';
 import {
   Timer,
   Phone,
@@ -24,6 +25,7 @@ import {
   Pencil,
   RefreshCw,
   Loader2,
+  Eye,
 } from 'lucide-react';
 
 export default function RegistrationView() {
@@ -81,6 +83,8 @@ export default function RegistrationView() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [rowActionLoading, setRowActionLoading] = useState<Record<string, string>>({});
   const [finishConfirmSession, setFinishConfirmSession] = useState<Session | null>(null);
+  const [finishPayAmount, setFinishPayAmount] = useState<number>(0);
+  const [detailSessionId, setDetailSessionId] = useState<string | null>(null);
 
   const runRowAction = async (sessionId: string, actionKey: string, fn: () => Promise<void> | void) => {
     setRowActionLoading((prev) => ({ ...prev, [sessionId]: actionKey }));
@@ -95,9 +99,22 @@ export default function RegistrationView() {
     }
   };
 
+  const getSessionCurrentDebt = (s: Session): number => {
+    if (s.currentDebt !== undefined) return s.currentDebt;
+    const paidNow =
+      s.paymentStatus === 'full'
+        ? s.totalAmount
+        : s.paymentStatus === 'deposit'
+        ? s.depositAmount || 0
+        : 0;
+    const baseUnpaid = s.paymentStatus === 'full' ? 0 : Math.max(0, s.totalAmount - paidNow);
+    return baseUnpaid + (s.extraDebt || 0);
+  };
+
   const handleFinishClick = (session: Session) => {
-    const hasUnpaid = session.paymentStatus !== 'full' || (session.extraDebt || 0) > 0;
-    if (hasUnpaid) {
+    const due = getSessionCurrentDebt(session);
+    if (due > 0 || session.paymentStatus !== 'full' || (session.extraDebt || 0) > 0) {
+      setFinishPayAmount(Math.round(due));
       setFinishConfirmSession(session);
       return;
     }
@@ -537,9 +554,18 @@ export default function RegistrationView() {
   const bookingRows = sortedSessions
     .filter((s) => s.status === 'booking')
     .sort((a, b) => getBookingSortTime(a) - getBookingSortTime(b));
-  const completedRows = sortedSessions.filter(
-    (s) => s.status === 'completed' && isWithinLast24Hours(s)
-  );
+  const getCompletedSortTime = (s: Session): number => {
+    const refIso = s.completedAt || s.endTime || s.startTime;
+    if (refIso) {
+      const ms = new Date(refIso).getTime();
+      if (!isNaN(ms)) return ms;
+    }
+    return 0;
+  };
+
+  const completedRows = sortedSessions
+    .filter((s) => s.status === 'completed' && isWithinLast24Hours(s))
+    .sort((a, b) => getCompletedSortTime(b) - getCompletedSortTime(a));
 
   const renderSessionsTable = (
     title: string,
@@ -718,37 +744,50 @@ export default function RegistrationView() {
                       </div>
                     </td>
 
-                    {showDebtCol && (
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        {(session.extraDebt || 0) > 0 ? (
-                          <div className="inline-flex flex-col items-end gap-1">
-                            <span className="font-mono font-extrabold text-rose-600 dark:text-rose-400">
-                              +{formatSum(session.extraDebt)} UZS
-                            </span>
-                            <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 cursor-pointer select-none bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors">
-                              {rowActionLoading[session.id] === 'payDebt' ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <input
-                                  type="checkbox"
-                                  checked={false}
-                                  disabled={Boolean(rowActionLoading[session.id])}
-                                  onChange={() =>
-                                    runRowAction(session.id, 'payDebt', () =>
-                                      paySessionDebt(session.id)
-                                    )
-                                  }
-                                  className="w-3 h-3 rounded accent-emerald-600 cursor-pointer"
-                                />
+                    {showDebtCol && (() => {
+                      const rowDebt = getSessionCurrentDebt(session);
+                      const chargesCount = (session.extraCharges || []).length;
+                      return (
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          {rowDebt > 0 ? (
+                            <div className="inline-flex flex-col items-end gap-1">
+                              <span className="font-mono font-extrabold text-rose-600 dark:text-rose-400">
+                                {formatSum(rowDebt)} UZS
+                              </span>
+                              {chargesCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailSessionId(session.id)}
+                                  className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline font-semibold"
+                                >
+                                  {chargesCount} ta xarid/vaqt
+                                </button>
                               )}
-                              <span>To'landi</span>
-                            </label>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                    )}
+                              <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 cursor-pointer select-none bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors">
+                                {rowActionLoading[session.id] === 'payDebt' ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <input
+                                    type="checkbox"
+                                    checked={false}
+                                    disabled={Boolean(rowActionLoading[session.id])}
+                                    onChange={() =>
+                                      runRowAction(session.id, 'payDebt', () =>
+                                        paySessionDebt(session.id)
+                                      )
+                                    }
+                                    className="w-3 h-3 rounded accent-emerald-600 cursor-pointer"
+                                  />
+                                )}
+                                <span>To'landi</span>
+                              </label>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                      );
+                    })()}
 
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       {(() => {
@@ -866,6 +905,17 @@ export default function RegistrationView() {
                                 </button>
                               </>
                             )}
+
+                            <button
+                              type="button"
+                              disabled={isRowBusy}
+                              onClick={() => setDetailSessionId(session.id)}
+                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 transition-colors inline-flex items-center gap-1 disabled:opacity-60"
+                              title="Seans tafsilotlari, xarid qo'shish va qarz to'lash"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>Batafsil</span>
+                            </button>
 
                             <button
                               type="button"
@@ -1794,12 +1844,19 @@ export default function RegistrationView() {
         />
       )}
 
+      {/* Session Detail Modal (Charges, notes, partial/full settlement) */}
+      <SessionDetailModal
+        sessionId={detailSessionId}
+        onClose={() => setDetailSessionId(null)}
+      />
+
       {/* Finish Session Debt Confirmation Modal */}
       {finishConfirmSession && (() => {
         const s = finishConfirmSession;
         const paidNow = s.paymentStatus === 'full' ? s.totalAmount : s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : 0;
-        const baseUnpaid = Math.max(0, s.totalAmount - paidNow);
-        const totalUnpaid = baseUnpaid + (s.extraDebt || 0);
+        const baseUnpaid = s.baseUnpaid !== undefined ? s.baseUnpaid : Math.max(0, s.totalAmount - paidNow);
+        const totalUnpaid = getSessionCurrentDebt(s);
+        const remainingAfterFinishPay = Math.max(0, totalUnpaid - (finishPayAmount || 0));
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md p-6 shadow-2xl space-y-4 text-xs">
@@ -1826,7 +1883,7 @@ export default function RegistrationView() {
                 </div>
                 {baseUnpaid > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Asosiy to'lanmagan summa:</span>
+                    <span className="text-slate-500">Zalogdan qolgan / asosiy qarz:</span>
                     <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
                       {formatSum(baseUnpaid)} UZS
                     </span>
@@ -1834,46 +1891,68 @@ export default function RegistrationView() {
                 )}
                 {(s.extraDebt || 0) > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Qo'shilgan vaqt qarzi:</span>
+                    <span className="text-slate-500">Qo'shilgan xarid / vaqt qarzi:</span>
                     <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
                       +{formatSum(s.extraDebt)} UZS
                     </span>
                   </div>
                 )}
                 <div className="flex justify-between pt-1.5 border-t border-slate-200 dark:border-slate-700 text-sm">
-                  <span className="font-bold text-slate-800 dark:text-slate-100">Jami qolgan qarz:</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-100">Jami joriy qarz:</span>
                   <span className="font-mono font-black text-rose-600 dark:text-rose-400">
                     {formatSum(totalUnpaid)} UZS
                   </span>
                 </div>
               </div>
 
-              <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                Mijoz chiqishda qolgan summani to'liq to'ladimi yoki CRM qarziga yozib qo'yaylikmi?
-              </p>
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Chiqishda to'langan summa (UZS) — to'liq yoki qisman:
+                </label>
+                <div className="relative">
+                  <FormattedNumberInput
+                    allowEmpty
+                    value={finishPayAmount || ''}
+                    onValueChange={(num) => setFinishPayAmount(num)}
+                    placeholder={formatSum(totalUnpaid)}
+                    className="w-full px-3 py-2.5 pr-12 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-black text-sm text-emerald-600 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-slate-400">
+                    UZS
+                  </span>
+                </div>
+                {remainingAfterFinishPay > 0 && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold mt-1">
+                    Qolgan {formatSum(remainingAfterFinishPay)} UZS mijozning CRM umumiy qarziga o'tadi.
+                  </p>
+                )}
+              </div>
 
               <div className="space-y-2 pt-1">
                 <button
                   type="button"
                   onClick={() => {
                     const targetId = s.id;
+                    const amt = finishPayAmount;
                     setFinishConfirmSession(null);
-                    runRowAction(targetId, 'finish', () => finishSession(targetId, false));
+                    runRowAction(targetId, 'finish', () => finishSession(targetId, false, amt));
                   }}
                   className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-500 shadow-md transition-all"
                 >
-                  To'liq to'ladi (Qarzsiz yakunlash)
+                  {remainingAfterFinishPay <= 0
+                    ? "To'liq to'ladi (Qarzsiz yakunlash)"
+                    : `${formatSum(finishPayAmount)} UZS to'ladi (Qolgani qarzga)`}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     const targetId = s.id;
                     setFinishConfirmSession(null);
-                    runRowAction(targetId, 'finish', () => finishSession(targetId, true));
+                    runRowAction(targetId, 'finish', () => finishSession(targetId, true, 0));
                   }}
                   className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-500 shadow-md transition-all"
                 >
-                  Qarzga yozib yakunlash (CRM qarzida qolsin)
+                  Umuman to'lamadi (Hammasi CRM qarzga o'tsin)
                 </button>
                 <button
                   type="button"

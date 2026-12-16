@@ -58,3 +58,22 @@ class Order(models.Model):
 
     def __str__(self):
         return f'Order #{self.id} - {self.client_name} ({self.room.name})'
+
+
+class OrderExtraCharge(models.Model):
+    CHARGE_TYPE_CHOICES = (
+        ('purchase', 'Xarid / Buyurtma'),
+        ('extra_time', "Qo'shimcha vaqt"),
+    )
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='extra_charges')
+    charge_type = models.CharField(max_length=20, choices=CHARGE_TYPE_CHOICES, default='purchase')
+    title = models.CharField(max_length=255)
+    amount = models.FloatField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+
+    def __str__(self):
+        return f'{self.title} (+{self.amount})'

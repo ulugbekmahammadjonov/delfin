@@ -8,16 +8,17 @@ from clients.models import Client
 from core.responses import api_success, api_error
 from minibar.models import Product, OrderBarItem
 from rooms.models import Room
-from .models import Order
+from .models import Order, OrderExtraCharge
 from .serializers import OrderListSerializer, QuickRegistrationSerializer
 
 
 class OrderListView(APIView):
     def get(self, request):
-        base_qs = Order.objects.select_related('room', 'client').prefetch_related('bar_items')
-        non_bookings = list(base_qs.exclude(status='booking'))
+        base_qs = Order.objects.select_related('room', 'client').prefetch_related('bar_items', 'extra_charges')
+        active_or_other = list(base_qs.exclude(status__in=['booking', 'completed']))
         bookings = list(base_qs.filter(status='booking').order_by('start_datatime', 'id'))
-        orders = non_bookings + bookings
+        completed = list(base_qs.filter(status='completed').order_by('-finished_datatime', '-updated_at', '-id'))
+        orders = active_or_other + bookings + completed
         serializer = OrderListSerializer(orders, many=True)
         return api_success(data=serializer.data)
 
@@ -112,10 +113,10 @@ class OrderRegistrationView(APIView):
         unpaid_on_create = _get_order_unpaid(order)
         client.visits_count += 1
         client.total_spent += final_total
-        if unpaid_on_create > 0:
-            client.debt_amount = float(client.debt_amount or 0) + unpaid_on_create
         client.last_visit_date = now.date()
         client.save()
+        if unpaid_on_create > 0:
+            client.recalculate_debt()
 
         room.recalculate_status()
         return Response(status=status.HTTP_200_OK)
@@ -132,14 +133,9 @@ def _get_order_unpaid(order: Order) -> float:
     return round(base_unpaid + float(order.extra_debt or 0), 2)
 
 
-def _sync_client_debt(order: Order, before_unpaid: float) -> None:
-    if not order.client:
-        return
-    after_unpaid = _get_order_unpaid(order)
-    delta = after_unpaid - before_unpaid
-    if abs(delta) > 0.001:
-        order.client.debt_amount = max(0.0, float(order.client.debt_amount or 0) + delta)
-        order.client.save(update_fields=['debt_amount'])
+def _sync_client_debt(order: Order, before_unpaid: float = 0.0) -> None:
+    if order.client:
+        order.client.recalculate_debt()
 
 
 class OrderUpdateView(APIView):
@@ -219,10 +215,52 @@ class OrderAddBarView(APIView):
         product.save(update_fields=['stock'])
 
         added_bar_cost = float(product.price) * qty
+        OrderExtraCharge.objects.create(
+            order=order,
+            charge_type='purchase',
+            title=f'{product.name} ({qty}x)',
+            amount=added_bar_cost,
+        )
         order.extra_debt = float(order.extra_debt or 0) + added_bar_cost
         order.save(update_fields=['extra_debt', 'updated_at'])
         _sync_client_debt(order, before_unpaid)
 
+        return api_success(data=OrderListSerializer(order).data)
+
+
+class OrderAddChargeView(APIView):
+    def post(self, request, pk):
+        order = get_object_or_404(Order, pk=pk)
+        data = request.data or {}
+        title = str(data.get('title') or '').strip()
+        try:
+            amount = float(data.get('amount') or 0)
+        except (TypeError, ValueError):
+            amount = 0
+
+        if not title:
+            return api_error(
+                message="Xarid yoki xizmat izohi kiritilishi shart.",
+                code='invalid',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        if amount <= 0:
+            return api_error(
+                message="Summa 0 dan katta bo'lishi kerak.",
+                code='invalid',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        before_unpaid = _get_order_unpaid(order)
+        OrderExtraCharge.objects.create(
+            order=order,
+            charge_type='purchase',
+            title=title,
+            amount=amount,
+        )
+        order.extra_debt = float(order.extra_debt or 0) + amount
+        order.save(update_fields=['extra_debt', 'updated_at'])
+        _sync_client_debt(order, before_unpaid)
         return api_success(data=OrderListSerializer(order).data)
 
 
@@ -256,6 +294,12 @@ class OrderExtendView(APIView):
             else max(1, order.person_count)
         )
         added_cost = round(float(tariff.hour1) * (extra_minutes / 60.0) * billing_guests)
+        OrderExtraCharge.objects.create(
+            order=order,
+            charge_type='extra_time',
+            title=f"+{extra_minutes} daq qo'shimcha vaqt",
+            amount=added_cost,
+        )
         order.extra_debt = float(order.extra_debt or 0) + added_cost
 
         order.save(update_fields=['end_datatime', 'duration_hours', 'status', 'extra_debt', 'updated_at'])
@@ -264,20 +308,44 @@ class OrderExtendView(APIView):
         return api_success(data=OrderListSerializer(order).data)
 
 
+def _apply_order_payment(order: Order, pay_amount=None):
+    """Apply full (pay_amount=None) or partial/zero payment toward an order's current debt."""
+    extra = float(order.extra_debt or 0)
+    if extra > 0:
+        order.price = float(order.price or 0) + extra
+        order.extra_debt = 0
+        if order.client:
+            order.client.total_spent = float(order.client.total_spent or 0) + extra
+            order.client.save(update_fields=['total_spent'])
+
+    final_total = max(0.0, float(order.price or 0) - float(order.discount or 0))
+    current_paid = float(order.payment_amount or 0)
+    remaining_due = max(0.0, final_total - current_paid)
+
+    if pay_amount is None:
+        applied = remaining_due
+    else:
+        applied = min(max(0.0, float(pay_amount)), remaining_due)
+
+    order.payment_amount = round(current_paid + applied, 2)
+    if order.payment_amount >= final_total - 0.01:
+        order.payment_amount = final_total
+        order.payment_status = 'full_paid'
+    elif order.payment_amount > 0:
+        order.payment_status = 'partial_paid'
+    else:
+        order.payment_status = 'not_paid'
+
+
 class OrderPayDebtView(APIView):
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
         before_unpaid = _get_order_unpaid(order)
-        debt = float(order.extra_debt or 0)
-        if debt > 0:
-            order.price = float(order.price or 0) + debt
-            order.payment_amount = float(order.payment_amount or 0) + debt
-            order.extra_debt = 0
-            order.save(update_fields=['price', 'payment_amount', 'extra_debt', 'updated_at'])
-            _sync_client_debt(order, before_unpaid)
-            if order.client:
-                order.client.total_spent = float(order.client.total_spent or 0) + debt
-                order.client.save(update_fields=['total_spent'])
+        raw_amount = (request.data or {}).get('amount')
+        pay_amount = float(raw_amount) if raw_amount is not None else None
+        _apply_order_payment(order, pay_amount)
+        order.save(update_fields=['price', 'payment_amount', 'payment_status', 'extra_debt', 'updated_at'])
+        _sync_client_debt(order, before_unpaid)
         return api_success(data=OrderListSerializer(order).data)
 
 
@@ -285,37 +353,31 @@ class OrderFinishView(APIView):
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
         before_unpaid = _get_order_unpaid(order)
-        leave_debt = bool((request.data or {}).get('leave_debt', False))
+        data = request.data or {}
+        leave_debt = bool(data.get('leave_debt', False))
+        raw_pay_amount = data.get('pay_amount')
 
         order.status = 'completed'
         order.finished_datatime = timezone.now()
 
-        if leave_debt:
-            if order.payment_status == 'full_paid' and float(order.extra_debt or 0) > 0:
-                order.payment_status = 'partial_paid'
-            order.save(update_fields=['status', 'finished_datatime', 'payment_status', 'updated_at'])
+        if raw_pay_amount is not None:
+            _apply_order_payment(order, float(raw_pay_amount))
+        elif leave_debt:
+            _apply_order_payment(order, 0.0)
         else:
-            debt = float(order.extra_debt or 0)
-            if debt > 0:
-                order.price = float(order.price or 0) + debt
-                order.extra_debt = 0
-                if order.client:
-                    order.client.total_spent = float(order.client.total_spent or 0) + debt
-                    order.client.save(update_fields=['total_spent'])
-            final_total = max(0.0, float(order.price or 0) - float(order.discount or 0))
-            order.payment_amount = final_total
-            order.payment_status = 'full_paid'
-            order.save(
-                update_fields=[
-                    'status',
-                    'finished_datatime',
-                    'payment_status',
-                    'payment_amount',
-                    'price',
-                    'extra_debt',
-                    'updated_at',
-                ]
-            )
+            _apply_order_payment(order, None)
+
+        order.save(
+            update_fields=[
+                'status',
+                'finished_datatime',
+                'payment_status',
+                'payment_amount',
+                'price',
+                'extra_debt',
+                'updated_at',
+            ]
+        )
 
         _sync_client_debt(order, before_unpaid)
         order.room.recalculate_status()

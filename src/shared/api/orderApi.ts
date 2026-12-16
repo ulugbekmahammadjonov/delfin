@@ -1,5 +1,5 @@
 import { apiRequest, ApiEnvelope } from './httpClient';
-import { Session, PaymentStatus, SessionStatus } from '@/shared/types';
+import { Session, PaymentStatus, SessionStatus, SessionExtraCharge } from '@/shared/types';
 import { formatTime24 } from '@/shared/utils/dateUtils';
 
 export interface BackendOrder {
@@ -24,6 +24,9 @@ export interface BackendOrder {
   order_type?: string;
   price?: number;
   extra_debt?: number;
+  base_unpaid?: number;
+  current_debt?: number;
+  extra_charges?: SessionExtraCharge[];
   discount?: number;
   payment_amount?: number;
   payment_status?: string;
@@ -97,6 +100,12 @@ export function mapBackendOrderToSession(order: BackendOrder): Session {
     baseAmount: price,
     extraAmount: 0,
     extraDebt: Number(order.extra_debt) || 0,
+    baseUnpaid: Number(order.base_unpaid) || 0,
+    currentDebt:
+      order.current_debt !== undefined
+        ? Number(order.current_debt) || 0
+        : (Number(order.base_unpaid) || 0) + (Number(order.extra_debt) || 0),
+    extraCharges: Array.isArray(order.extra_charges) ? order.extra_charges : [],
     barOrders: Array.isArray(order.bar_orders) ? order.bar_orders : [],
     barTotal: Number(order.bar_total) || 0,
     totalAmount,
@@ -171,19 +180,32 @@ export const orderApi = {
   /**
    * POST /order/{id}/pay-debt/
    */
-  payDebt(id: string | number): Promise<ApiEnvelope<BackendOrder>> {
+  payDebt(id: string | number, amount?: number): Promise<ApiEnvelope<BackendOrder>> {
     return apiRequest<BackendOrder>(`/order/${id}/pay-debt/`, {
       method: 'POST',
+      body: amount !== undefined ? JSON.stringify({ amount }) : undefined,
+    });
+  },
+
+  /**
+   * POST /order/{id}/add-charge/
+   */
+  addCharge(id: string | number, title: string, amount: number): Promise<ApiEnvelope<BackendOrder>> {
+    return apiRequest<BackendOrder>(`/order/${id}/add-charge/`, {
+      method: 'POST',
+      body: JSON.stringify({ title, amount }),
     });
   },
 
   /**
    * POST /order/{id}/finish/
    */
-  finish(id: string | number, leaveDebt: boolean = false): Promise<ApiEnvelope<null>> {
+  finish(id: string | number, leaveDebt: boolean = false, payAmount?: number): Promise<ApiEnvelope<null>> {
+    const payload: Record<string, unknown> = { leave_debt: leaveDebt };
+    if (payAmount !== undefined) payload.pay_amount = payAmount;
     return apiRequest<null>(`/order/${id}/finish/`, {
       method: 'POST',
-      body: JSON.stringify({ leave_debt: leaveDebt }),
+      body: JSON.stringify(payload),
     });
   },
 
