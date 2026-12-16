@@ -75,6 +75,7 @@ export type PaymentMethod = 'cash' | 'card' | 'qr' | 'mixed';
 
 export interface Session {
   id: string;
+  clientId?: string;
   clientName: string;
   phone: string;
   guestsCount: number;
@@ -182,6 +183,12 @@ export interface AppContextType {
   findClientByPhone: (phone: string) => Client | undefined;
   addToBlacklist: (clientId: string, reason: string) => void;
   removeFromBlacklist: (clientId: string) => void;
+  manageClientDebt: (
+    clientId: string,
+    action: 'add' | 'pay',
+    amount: number,
+    note?: string
+  ) => Promise<void>;
   products: Product[];
   setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
   addProduct: (product: Omit<Product, 'id'>) => Promise<void> | void;
@@ -194,7 +201,7 @@ export interface AppContextType {
   updateSession: (sessionId: string, updates: Partial<Session>) => void;
   extendSessionTime: (sessionId: string, extraMinutes: number) => Promise<void> | void;
   paySessionDebt: (sessionId: string) => Promise<void> | void;
-  finishSession: (sessionId: string) => Promise<void> | void;
+  finishSession: (sessionId: string, leaveDebt?: boolean) => Promise<void> | void;
   startBookingSession: (sessionId: string) => Promise<void> | void;
   cancelBooking: (sessionId: string, reason?: string) => Promise<void> | void;
   addBarOrderToSession: (sessionId: string, orderedItem: BarOrderItem) => void;

@@ -14,7 +14,10 @@ from .serializers import OrderListSerializer, QuickRegistrationSerializer
 
 class OrderListView(APIView):
     def get(self, request):
-        orders = Order.objects.select_related('room', 'client').prefetch_related('bar_items').all()
+        base_qs = Order.objects.select_related('room', 'client').prefetch_related('bar_items')
+        non_bookings = list(base_qs.exclude(status='booking'))
+        bookings = list(base_qs.filter(status='booking').order_by('start_datatime', 'id'))
+        orders = non_bookings + bookings
         serializer = OrderListSerializer(orders, many=True)
         return api_success(data=serializer.data)
 
@@ -84,7 +87,7 @@ class OrderRegistrationView(APIView):
         discount = int(data.get('discount') or 0)
         final_total = max(0.0, computed_price - discount)
 
-        Order.objects.create(
+        order = Order.objects.create(
             client=client,
             client_name=name,
             client_phone=phone,
@@ -106,8 +109,11 @@ class OrderRegistrationView(APIView):
             description=data.get('description', ''),
         )
 
+        unpaid_on_create = _get_order_unpaid(order)
         client.visits_count += 1
         client.total_spent += final_total
+        if unpaid_on_create > 0:
+            client.debt_amount = float(client.debt_amount or 0) + unpaid_on_create
         client.last_visit_date = now.date()
         client.save()
 
@@ -115,9 +121,31 @@ class OrderRegistrationView(APIView):
         return Response(status=status.HTTP_200_OK)
 
 
+def _get_order_unpaid(order: Order) -> float:
+    if order.status == 'cancelled':
+        return 0.0
+    final_total = max(0.0, float(order.price or 0) - float(order.discount or 0))
+    if order.payment_status == 'full_paid':
+        base_unpaid = 0.0
+    else:
+        base_unpaid = max(0.0, final_total - float(order.payment_amount or 0))
+    return round(base_unpaid + float(order.extra_debt or 0), 2)
+
+
+def _sync_client_debt(order: Order, before_unpaid: float) -> None:
+    if not order.client:
+        return
+    after_unpaid = _get_order_unpaid(order)
+    delta = after_unpaid - before_unpaid
+    if abs(delta) > 0.001:
+        order.client.debt_amount = max(0.0, float(order.client.debt_amount or 0) + delta)
+        order.client.save(update_fields=['debt_amount'])
+
+
 class OrderUpdateView(APIView):
     def patch(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
+        before_unpaid = _get_order_unpaid(order)
         old_room = order.room
         data = request.data or {}
 
@@ -152,6 +180,7 @@ class OrderUpdateView(APIView):
             order.description = str(data['description'])
 
         order.save()
+        _sync_client_debt(order, before_unpaid)
         if old_room.id != order.room.id:
             old_room.recalculate_status()
         order.room.recalculate_status()
@@ -161,6 +190,7 @@ class OrderUpdateView(APIView):
 class OrderAddBarView(APIView):
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
+        before_unpaid = _get_order_unpaid(order)
         data = request.data or {}
         product = get_object_or_404(Product, pk=data.get('product_id'))
         qty = max(1, int(data.get('quantity') or 1))
@@ -188,8 +218,10 @@ class OrderAddBarView(APIView):
         product.stock -= qty
         product.save(update_fields=['stock'])
 
-        order.price = float(order.price or 0) + (float(product.price) * qty)
-        order.save(update_fields=['price', 'updated_at'])
+        added_bar_cost = float(product.price) * qty
+        order.extra_debt = float(order.extra_debt or 0) + added_bar_cost
+        order.save(update_fields=['extra_debt', 'updated_at'])
+        _sync_client_debt(order, before_unpaid)
 
         return api_success(data=OrderListSerializer(order).data)
 
@@ -197,8 +229,10 @@ class OrderAddBarView(APIView):
 class OrderCancelView(APIView):
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
+        before_unpaid = _get_order_unpaid(order)
         order.status = 'cancelled'
         order.save(update_fields=['status', 'updated_at'])
+        _sync_client_debt(order, before_unpaid)
         order.room.recalculate_status()
         return Response(status=status.HTTP_200_OK)
 
@@ -208,6 +242,7 @@ class OrderExtendView(APIView):
         from settings_app.models import TariffSettings
 
         order = get_object_or_404(Order, pk=pk)
+        before_unpaid = _get_order_unpaid(order)
         extra_minutes = int(request.data.get('extra_minutes', 30)) if request.data else 30
         base_end = order.end_datatime or timezone.now()
         order.end_datatime = base_end + timedelta(minutes=extra_minutes)
@@ -224,6 +259,7 @@ class OrderExtendView(APIView):
         order.extra_debt = float(order.extra_debt or 0) + added_cost
 
         order.save(update_fields=['end_datatime', 'duration_hours', 'status', 'extra_debt', 'updated_at'])
+        _sync_client_debt(order, before_unpaid)
         order.room.recalculate_status()
         return api_success(data=OrderListSerializer(order).data)
 
@@ -231,12 +267,14 @@ class OrderExtendView(APIView):
 class OrderPayDebtView(APIView):
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
+        before_unpaid = _get_order_unpaid(order)
         debt = float(order.extra_debt or 0)
         if debt > 0:
             order.price = float(order.price or 0) + debt
             order.payment_amount = float(order.payment_amount or 0) + debt
             order.extra_debt = 0
             order.save(update_fields=['price', 'payment_amount', 'extra_debt', 'updated_at'])
+            _sync_client_debt(order, before_unpaid)
             if order.client:
                 order.client.total_spent = float(order.client.total_spent or 0) + debt
                 order.client.save(update_fields=['total_spent'])
@@ -246,10 +284,40 @@ class OrderPayDebtView(APIView):
 class OrderFinishView(APIView):
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
+        before_unpaid = _get_order_unpaid(order)
+        leave_debt = bool((request.data or {}).get('leave_debt', False))
+
         order.status = 'completed'
         order.finished_datatime = timezone.now()
-        order.payment_status = 'full_paid'
-        order.save(update_fields=['status', 'finished_datatime', 'payment_status', 'updated_at'])
+
+        if leave_debt:
+            if order.payment_status == 'full_paid' and float(order.extra_debt or 0) > 0:
+                order.payment_status = 'partial_paid'
+            order.save(update_fields=['status', 'finished_datatime', 'payment_status', 'updated_at'])
+        else:
+            debt = float(order.extra_debt or 0)
+            if debt > 0:
+                order.price = float(order.price or 0) + debt
+                order.extra_debt = 0
+                if order.client:
+                    order.client.total_spent = float(order.client.total_spent or 0) + debt
+                    order.client.save(update_fields=['total_spent'])
+            final_total = max(0.0, float(order.price or 0) - float(order.discount or 0))
+            order.payment_amount = final_total
+            order.payment_status = 'full_paid'
+            order.save(
+                update_fields=[
+                    'status',
+                    'finished_datatime',
+                    'payment_status',
+                    'payment_amount',
+                    'price',
+                    'extra_debt',
+                    'updated_at',
+                ]
+            )
+
+        _sync_client_debt(order, before_unpaid)
         order.room.recalculate_status()
         return Response(status=status.HTTP_200_OK)
 
@@ -258,10 +326,14 @@ class OrderStartBookingView(APIView):
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
         now = timezone.now()
-        order.status = 'active'
+        booked_start = order.start_datatime or now
+        # Erta kelsa bosilgan vaqtdan (now), kechiksa bron vaqtidan (booked_start) hisoblanadi
+        actual_start = min(now, booked_start)
+        actual_end = actual_start + timedelta(hours=float(order.duration_hours or 1.5))
+        order.start_datatime = actual_start
+        order.end_datatime = actual_end
+        order.status = 'overtime' if actual_end <= now else 'active'
         order.order_type = 'instant'
-        order.start_datatime = now
-        order.end_datatime = now + timedelta(hours=order.duration_hours)
         order.save(update_fields=['status', 'order_type', 'start_datatime', 'end_datatime', 'updated_at'])
         order.room.recalculate_status()
         return Response(status=status.HTTP_200_OK)

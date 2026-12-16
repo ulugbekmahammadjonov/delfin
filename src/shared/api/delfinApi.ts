@@ -23,6 +23,17 @@ export const clientApi = {
   unblacklist(id: string | number): Promise<ApiEnvelope<any>> {
     return apiRequest<any>(`/client/${id}/unblacklist/`, { method: 'POST' });
   },
+  manageDebt(
+    id: string | number,
+    action: 'add' | 'pay',
+    amount: number,
+    note?: string
+  ): Promise<ApiEnvelope<any>> {
+    return apiRequest<any>(`/client/${id}/debt/`, {
+      method: 'POST',
+      body: JSON.stringify({ action, amount, note: note || '' }),
+    });
+  },
 };
 
 export function mapBackendClient(c: any): Client {

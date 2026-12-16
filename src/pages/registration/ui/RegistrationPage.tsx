@@ -80,6 +80,7 @@ export default function RegistrationView() {
   const [isRegistering, setIsRegistering] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [rowActionLoading, setRowActionLoading] = useState<Record<string, string>>({});
+  const [finishConfirmSession, setFinishConfirmSession] = useState<Session | null>(null);
 
   const runRowAction = async (sessionId: string, actionKey: string, fn: () => Promise<void> | void) => {
     setRowActionLoading((prev) => ({ ...prev, [sessionId]: actionKey }));
@@ -92,6 +93,15 @@ export default function RegistrationView() {
         return next;
       });
     }
+  };
+
+  const handleFinishClick = (session: Session) => {
+    const hasUnpaid = session.paymentStatus !== 'full' || (session.extraDebt || 0) > 0;
+    if (hasUnpaid) {
+      setFinishConfirmSession(session);
+      return;
+    }
+    runRowAction(session.id, 'finish', () => finishSession(session.id, false));
   };
 
   useEffect(() => {
@@ -512,7 +522,21 @@ export default function RegistrationView() {
   const activeAndOvertimeRows = sortedSessions.filter(
     (s) => s.status === 'active' || s.status === 'overtime'
   );
-  const bookingRows = sortedSessions.filter((s) => s.status === 'booking');
+  const getBookingSortTime = (s: Session): number => {
+    if (s.startTime) {
+      const ms = new Date(s.startTime).getTime();
+      if (!isNaN(ms)) return ms;
+    }
+    if (s.bookingDate && /^\d{4}-\d{2}-\d{2}$/.test(s.bookingDate)) {
+      const ms = new Date(`${s.bookingDate}T${s.bookingTime || '00:00'}:00`).getTime();
+      if (!isNaN(ms)) return ms;
+    }
+    return Number.MAX_SAFE_INTEGER;
+  };
+
+  const bookingRows = sortedSessions
+    .filter((s) => s.status === 'booking')
+    .sort((a, b) => getBookingSortTime(a) - getBookingSortTime(b));
   const completedRows = sortedSessions.filter(
     (s) => s.status === 'completed' && isWithinLast24Hours(s)
   );
@@ -522,7 +546,8 @@ export default function RegistrationView() {
     dotColor: string,
     badgeClass: string,
     items: Session[],
-    emptyText: string
+    emptyText: string,
+    showDebtCol: boolean = true
   ) => (
     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
       <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between">
@@ -546,14 +571,14 @@ export default function RegistrationView() {
               <th className="py-3 px-4">Sauna & Soni</th>
               <th className="py-3 px-4">Vaqt / Taymer</th>
               <th className="py-3 px-4 text-right">To'lov</th>
-              <th className="py-3 px-4 text-right">Qarz</th>
+              {showDebtCol && <th className="py-3 px-4 text-right">Qarz</th>}
               <th className="py-3 px-4 text-right">Amallar</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {items.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-slate-400 text-xs">
+                <td colSpan={showDebtCol ? 7 : 6} className="py-8 text-center text-slate-400 text-xs">
                   {emptyText}
                 </td>
               </tr>
@@ -564,6 +589,15 @@ export default function RegistrationView() {
                 const isActive = session.status === 'active';
                 const isBooking = session.status === 'booking';
                 const isCompleted = session.status === 'completed';
+                const cleanDigits = (p?: string) => (p || '').replace(/\D/g, '');
+                const matchedSessionClient =
+                  (session.clientId && clients.find((c) => c.id === session.clientId)) ||
+                  clients.find(
+                    (c) =>
+                      cleanDigits(c.phone) &&
+                      cleanDigits(c.phone) === cleanDigits(session.phone)
+                  );
+                const clientDebt = matchedSessionClient?.debtAmount || 0;
 
                 return (
                   <tr
@@ -623,6 +657,11 @@ export default function RegistrationView() {
                       <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                         {session.phone}
                       </div>
+                      {clientDebt > 0 && (
+                        <div className="text-[11px] font-mono font-extrabold text-rose-600 dark:text-rose-400 mt-0.5">
+                          Qarz: {formatSum(clientDebt)}
+                        </div>
+                      )}
                       {session.notes && (
                         <div className="text-[10px] text-slate-400 truncate max-w-[200px]">
                           {session.notes}
@@ -679,35 +718,37 @@ export default function RegistrationView() {
                       </div>
                     </td>
 
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      {(session.extraDebt || 0) > 0 ? (
-                        <div className="inline-flex flex-col items-end gap-1">
-                          <span className="font-mono font-extrabold text-rose-600 dark:text-rose-400">
-                            +{formatSum(session.extraDebt)} UZS
-                          </span>
-                          <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 cursor-pointer select-none bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors">
-                            {rowActionLoading[session.id] === 'payDebt' ? (
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                            ) : (
-                              <input
-                                type="checkbox"
-                                checked={false}
-                                disabled={Boolean(rowActionLoading[session.id])}
-                                onChange={() =>
-                                  runRowAction(session.id, 'payDebt', () =>
-                                    paySessionDebt(session.id)
-                                  )
-                                }
-                                className="w-3 h-3 rounded accent-emerald-600 cursor-pointer"
-                              />
-                            )}
-                            <span>To'landi</span>
-                          </label>
-                        </div>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
+                    {showDebtCol && (
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        {(session.extraDebt || 0) > 0 ? (
+                          <div className="inline-flex flex-col items-end gap-1">
+                            <span className="font-mono font-extrabold text-rose-600 dark:text-rose-400">
+                              +{formatSum(session.extraDebt)} UZS
+                            </span>
+                            <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 cursor-pointer select-none bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors">
+                              {rowActionLoading[session.id] === 'payDebt' ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <input
+                                  type="checkbox"
+                                  checked={false}
+                                  disabled={Boolean(rowActionLoading[session.id])}
+                                  onChange={() =>
+                                    runRowAction(session.id, 'payDebt', () =>
+                                      paySessionDebt(session.id)
+                                    )
+                                  }
+                                  className="w-3 h-3 rounded accent-emerald-600 cursor-pointer"
+                                />
+                              )}
+                              <span>To'landi</span>
+                            </label>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                    )}
 
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       {(() => {
@@ -746,9 +787,7 @@ export default function RegistrationView() {
                                 <button
                                   type="button"
                                   disabled={isRowBusy}
-                                  onClick={() =>
-                                    runRowAction(session.id, 'finish', () => finishSession(session.id))
-                                  }
+                                  onClick={() => handleFinishClick(session)}
                                   className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-rose-600 hover:bg-rose-700 text-white transition-colors disabled:opacity-60 inline-flex items-center gap-1"
                                 >
                                   {busyAction === 'finish' && <Loader2 className="w-3 h-3 animate-spin" />}
@@ -775,9 +814,7 @@ export default function RegistrationView() {
                                 <button
                                   type="button"
                                   disabled={isRowBusy}
-                                  onClick={() =>
-                                    runRowAction(session.id, 'finish', () => finishSession(session.id))
-                                  }
+                                  onClick={() => handleFinishClick(session)}
                                   className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors disabled:opacity-60 inline-flex items-center gap-1"
                                 >
                                   {busyAction === 'finish' && <Loader2 className="w-3 h-3 animate-spin" />}
@@ -817,14 +854,15 @@ export default function RegistrationView() {
                                       startBookingSession(session.id)
                                     )
                                   }
-                                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-sky-600 hover:bg-sky-500 text-white transition-colors flex items-center gap-1 disabled:opacity-60"
+                                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors flex items-center gap-1 disabled:opacity-60 shadow-xs"
+                                  title="Mijoz yetib keldi — faol seanslarga o'tkazish"
                                 >
                                   {busyAction === 'start' ? (
                                     <Loader2 className="w-3 h-3 animate-spin" />
                                   ) : (
                                     <Zap className="w-3 h-3" />
                                   )}
-                                  <span>Seansni boshlash</span>
+                                  <span>Keldi</span>
                                 </button>
                               </>
                             )}
@@ -1594,7 +1632,8 @@ export default function RegistrationView() {
                   'bg-sky-500',
                   'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
                   bookingRows,
-                  'Bron qilingan mijozlar topilmadi'
+                  'Bron qilingan mijozlar topilmadi',
+                  false
                 )}
 
               {(activeTab === 'all' || activeTab === 'completed') &&
@@ -1754,6 +1793,100 @@ export default function RegistrationView() {
           onSave={updateSession}
         />
       )}
+
+      {/* Finish Session Debt Confirmation Modal */}
+      {finishConfirmSession && (() => {
+        const s = finishConfirmSession;
+        const paidNow = s.paymentStatus === 'full' ? s.totalAmount : s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : 0;
+        const baseUnpaid = Math.max(0, s.totalAmount - paidNow);
+        const totalUnpaid = baseUnpaid + (s.extraDebt || 0);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md p-6 shadow-2xl space-y-4 text-xs">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+                  <AlertTriangle className="w-5 h-5" />
+                  <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
+                    Seans to'lovi yakunlanmagan
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFinishConfirmSession(null)}
+                  className="text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Mijoz:</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{s.clientName}</span>
+                </div>
+                {baseUnpaid > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Asosiy to'lanmagan summa:</span>
+                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                      {formatSum(baseUnpaid)} UZS
+                    </span>
+                  </div>
+                )}
+                {(s.extraDebt || 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Qo'shilgan vaqt qarzi:</span>
+                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                      +{formatSum(s.extraDebt)} UZS
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between pt-1.5 border-t border-slate-200 dark:border-slate-700 text-sm">
+                  <span className="font-bold text-slate-800 dark:text-slate-100">Jami qolgan qarz:</span>
+                  <span className="font-mono font-black text-rose-600 dark:text-rose-400">
+                    {formatSum(totalUnpaid)} UZS
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
+                Mijoz chiqishda qolgan summani to'liq to'ladimi yoki CRM qarziga yozib qo'yaylikmi?
+              </p>
+
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = s.id;
+                    setFinishConfirmSession(null);
+                    runRowAction(targetId, 'finish', () => finishSession(targetId, false));
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-500 shadow-md transition-all"
+                >
+                  To'liq to'ladi (Qarzsiz yakunlash)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = s.id;
+                    setFinishConfirmSession(null);
+                    runRowAction(targetId, 'finish', () => finishSession(targetId, true));
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-500 shadow-md transition-all"
+                >
+                  Qarzga yozib yakunlash (CRM qarzida qolsin)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFinishConfirmSession(null)}
+                  className="w-full py-2 px-4 rounded-xl font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  Bekor qilish
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Center Screen Loading Overlay during client registration */}
       {isRegistering && (

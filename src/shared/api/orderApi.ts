@@ -83,6 +83,7 @@ export function mapBackendOrderToSession(order: BackendOrder): Session {
 
   return {
     id: String(order.id),
+    clientId: order.client !== null && order.client !== undefined ? String(order.client) : undefined,
     clientName: order.client_name || 'Mijoz',
     phone: order.client_phone || '',
     guestsCount: Number(order.person_count) || 1,
@@ -179,9 +180,10 @@ export const orderApi = {
   /**
    * POST /order/{id}/finish/
    */
-  finish(id: string | number): Promise<ApiEnvelope<null>> {
+  finish(id: string | number, leaveDebt: boolean = false): Promise<ApiEnvelope<null>> {
     return apiRequest<null>(`/order/${id}/finish/`, {
       method: 'POST',
+      body: JSON.stringify({ leave_debt: leaveDebt }),
     });
   },
 

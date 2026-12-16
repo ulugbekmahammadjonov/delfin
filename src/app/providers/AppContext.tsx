@@ -522,7 +522,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         description: sessionData.notes || '',
       });
 
-      await Promise.all([refreshOrders(), refreshRooms()]);
+      await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
       soundManager.playSuccess();
       addLog(
         sessionData.type === 'booking'
@@ -596,6 +596,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return newSession;
   };
+
+  const refreshClients = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const res = await clientApi.getList();
+      if (Array.isArray(res?.data)) setClients(res.data.map(mapBackendClient));
+    } catch {
+      // ignore silent refresh error
+    }
+  }, [isAuthenticated]);
 
   const refreshRooms = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -713,7 +723,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setOrdersError(null);
       try {
         await orderApi.extend(sessionId, extraMinutes);
-        await Promise.all([refreshOrders(), refreshRooms()]);
+        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
         soundManager.playSuccess();
         addLog(`Seans uzaytirildi (API ID: ${sessionId})`);
         return;
@@ -752,7 +762,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setOrdersError(null);
       try {
         await orderApi.payDebt(sessionId);
-        await refreshOrders();
+        await Promise.all([refreshOrders(), refreshClients()]);
         soundManager.playSuccess();
         addLog(`Qo'shilgan vaqt qarzi to'landi (API ID: ${sessionId})`);
         return;
@@ -779,15 +789,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addLog(`Qo'shilgan vaqt qarzi to'landi (ID: ${sessionId})`);
   };
 
-  const finishSession = async (sessionId: string) => {
+  const finishSession = async (sessionId: string, leaveDebt: boolean = false) => {
     const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
     if (isServerOrder) {
       setOrdersError(null);
       try {
-        await orderApi.finish(sessionId);
-        await Promise.all([refreshOrders(), refreshRooms()]);
+        await orderApi.finish(sessionId, leaveDebt);
+        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
         soundManager.playSuccess();
-        addLog(`Seans yakunlandi (API ID: ${sessionId})`);
+        addLog(
+          leaveDebt
+            ? `Seans qarzga yozib yakunlandi (API ID: ${sessionId})`
+            : `Seans yakunlandi (API ID: ${sessionId})`
+        );
         return;
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Seansni yakunlashda xatolik";
@@ -807,7 +821,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? {
               ...s,
               status: 'completed' as const,
-              paymentStatus: 'full' as const,
+              paymentStatus: leaveDebt ? s.paymentStatus : ('full' as const),
+              extraDebt: leaveDebt ? s.extraDebt : 0,
               completedAt: nowIso,
             }
           : s
@@ -859,18 +874,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const session = sessions.find((s) => s.id === sessionId);
     if (!session) return;
 
-    const nowIso = new Date().toISOString();
-    const endIso = new Date(Date.now() + session.durationHours * 3600000).toISOString();
+    const nowMs = Date.now();
+    const bookedStartIso =
+      session.startTime ||
+      (session.bookingDate || session.bookingTime
+        ? buildBookingIso(session.bookingDate, session.bookingTime)
+        : new Date(nowMs).toISOString());
+    const bookedStartMs = new Date(bookedStartIso).getTime();
+    const actualStartMs = !isNaN(bookedStartMs) ? Math.min(nowMs, bookedStartMs) : nowMs;
+    const actualEndMs = actualStartMs + (session.durationHours || 1.5) * 3600000;
+    const isAlreadyOvertime = actualEndMs <= nowMs;
 
     setSessions((prev) =>
       prev.map((s) =>
         s.id === sessionId
           ? {
               ...s,
-              status: 'active' as const,
+              status: isAlreadyOvertime ? ('overtime' as const) : ('active' as const),
               type: 'instant' as const,
-              startTime: nowIso,
-              endTime: endIso,
+              startTime: new Date(actualStartMs).toISOString(),
+              endTime: new Date(actualEndMs).toISOString(),
             }
           : s
       )
@@ -906,7 +929,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setOrdersError(null);
       try {
         await orderApi.cancel(sessionId);
-        await Promise.all([refreshOrders(), refreshRooms()]);
+        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
         soundManager.playSuccess();
         addLog(`Bron bekor qilindi (API ID: ${sessionId})`);
         return;
@@ -952,7 +975,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           payload.booking_datetime = buildBookingIso(updates.bookingDate, updates.bookingTime);
         }
         await orderApi.update(sessionId, payload);
-        await Promise.all([refreshOrders(), refreshRooms()]);
+        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
         soundManager.playSuccess();
         addLog(`Bron ma'lumotlari yangilandi (API ID: ${sessionId})`);
         return;
@@ -975,7 +998,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isAuthenticated && /^\d+$/.test(sessionId) && /^\d+$/.test(orderedItem.productId)) {
       try {
         await orderApi.addBar(sessionId, orderedItem.productId, orderedItem.quantity);
-        const [prodRes] = await Promise.all([productsApi.getList(), refreshOrders()]);
+        const [prodRes] = await Promise.all([productsApi.getList(), refreshOrders(), refreshClients()]);
         if (Array.isArray(prodRes?.data)) setProducts(prodRes.data.map(mapBackendProduct));
         soundManager.playSuccess();
         addLog(`Mini-bar buyurtmasi qo'shildi: ${orderedItem.name} (${orderedItem.quantity}x)`);
@@ -1004,7 +1027,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...s,
           barOrders: updatedOrders,
           barTotal: s.barTotal + addedSum,
-          totalAmount: s.totalAmount + addedSum,
+          extraDebt: (s.extraDebt || 0) + addedSum,
         };
       })
     );
@@ -1059,6 +1082,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
     const client = clients.find((c) => c.id === clientId);
     addLog(`Mijoz qora ro'yxatdan chiqarildi: ${client?.name || clientId}`);
+  };
+
+  const manageClientDebt = async (
+    clientId: string,
+    action: 'add' | 'pay',
+    amount: number,
+    note?: string
+  ) => {
+    const cleanAmount = Math.max(0, Number(amount) || 0);
+    if (cleanAmount <= 0) {
+      throw new Error("Summa 0 dan katta bo'lishi kerak");
+    }
+
+    if (isAuthenticated && /^\d+$/.test(clientId)) {
+      const res = await clientApi.manageDebt(clientId, action, cleanAmount, note);
+      if (res?.data) {
+        const updated = mapBackendClient(res.data);
+        setClients((prev) => prev.map((c) => (c.id === clientId ? updated : c)));
+      } else {
+        await refreshClients();
+      }
+    } else {
+      setClients((prev) =>
+        prev.map((c) => {
+          if (c.id !== clientId) return c;
+          const prevDebt = c.debtAmount || 0;
+          const nextDebt = action === 'add' ? prevDebt + cleanAmount : Math.max(0, prevDebt - cleanAmount);
+          const prefix =
+            note && note.trim()
+              ? `[${action === 'add' ? 'Qarz +' : "To'lov -"}${formatSum(cleanAmount)}] ${note.trim()}`
+              : '';
+          return {
+            ...c,
+            debtAmount: nextDebt,
+            notes: prefix ? (c.notes ? `${prefix}\n${c.notes}` : prefix) : c.notes,
+          };
+        })
+      );
+    }
+
+    const client = clients.find((c) => c.id === clientId);
+    soundManager.playSuccess();
+    addLog(
+      action === 'add'
+        ? `Mijozga qarz yozildi: ${client?.name || clientId} (+${formatSum(cleanAmount)} UZS${note ? `, ${note}` : ''})`
+        : `Mijoz qarzini to'ladi: ${client?.name || clientId} (-${formatSum(cleanAmount)} UZS${note ? `, ${note}` : ''})`
+    );
   };
 
   const setRoomStatus = (roomId: string, newStatus: RoomStatus) => {
@@ -1283,6 +1353,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         findClientByPhone,
         addToBlacklist,
         removeFromBlacklist,
+        manageClientDebt,
         products,
         setProducts,
         addProduct,
