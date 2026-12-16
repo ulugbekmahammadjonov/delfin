@@ -59,15 +59,46 @@ class ClientDebtView(APIView):
 
         note = str(data.get('note') or '').strip()
         if action == 'add':
-            client.debt_amount = float(client.debt_amount or 0) + amount
+            client.manual_debt = float(client.manual_debt or 0) + amount
             if note:
                 prefix = f"[Qarz +{int(amount)}] {note}"
                 client.notes = f"{prefix}\n{client.notes}".strip() if client.notes else prefix
+            client.save(update_fields=['manual_debt', 'notes'])
+            client.recalculate_debt()
         else:
-            client.debt_amount = max(0.0, float(client.debt_amount or 0) - amount)
+            from orders.views import _apply_order_payment, _get_order_unpaid
+
+            pay_left = amount
+            manual = float(client.manual_debt or 0)
+            if manual > 0:
+                used_manual = min(pay_left, manual)
+                client.manual_debt = round(manual - used_manual, 2)
+                pay_left -= used_manual
+
+            if pay_left > 0.001:
+                for o in client.orders.exclude(status='cancelled').order_by('created_at', 'id'):
+                    due = _get_order_unpaid(o)
+                    if due <= 0:
+                        continue
+                    applied = min(pay_left, due)
+                    _apply_order_payment(o, applied)
+                    o.save(
+                        update_fields=[
+                            'price',
+                            'payment_amount',
+                            'payment_status',
+                            'extra_debt',
+                            'updated_at',
+                        ]
+                    )
+                    pay_left -= applied
+                    if pay_left <= 0.001:
+                        break
+
             if note:
                 prefix = f"[To'lov -{int(amount)}] {note}"
                 client.notes = f"{prefix}\n{client.notes}".strip() if client.notes else prefix
+            client.save(update_fields=['manual_debt', 'notes'])
+            client.recalculate_debt()
 
-        client.save(update_fields=['debt_amount', 'notes'])
         return api_success(data=ClientSerializer(client).data)

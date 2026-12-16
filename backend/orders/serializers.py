@@ -13,6 +13,9 @@ class OrderListSerializer(serializers.ModelSerializer):
     time_status = serializers.SerializerMethodField()
     bar_orders = serializers.SerializerMethodField()
     bar_total = serializers.SerializerMethodField()
+    extra_charges = serializers.SerializerMethodField()
+    base_unpaid = serializers.SerializerMethodField()
+    current_debt = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -46,6 +49,9 @@ class OrderListSerializer(serializers.ModelSerializer):
             'room',
             'bar_orders',
             'bar_total',
+            'extra_charges',
+            'base_unpaid',
+            'current_debt',
         )
 
     def get_bar_orders(self, obj):
@@ -61,6 +67,29 @@ class OrderListSerializer(serializers.ModelSerializer):
 
     def get_bar_total(self, obj):
         return sum(item.price * item.quantity for item in obj.bar_items.all())
+
+    def get_extra_charges(self, obj):
+        return [
+            {
+                'id': str(ch.id),
+                'chargeType': ch.charge_type,
+                'title': ch.title,
+                'amount': float(ch.amount or 0),
+                'createdAt': ch.created_at.isoformat() if ch.created_at else '',
+            }
+            for ch in obj.extra_charges.all()
+        ]
+
+    def get_base_unpaid(self, obj):
+        if obj.status == 'cancelled' or obj.payment_status == 'full_paid':
+            return 0.0
+        final_total = max(0.0, float(obj.price or 0) - float(obj.discount or 0))
+        return round(max(0.0, final_total - float(obj.payment_amount or 0)), 2)
+
+    def get_current_debt(self, obj):
+        if obj.status == 'cancelled':
+            return 0.0
+        return round(self.get_base_unpaid(obj) + float(obj.extra_debt or 0), 2)
 
     def _compute_timing(self, obj):
         if obj.status in ('completed', 'cancelled', 'booking') or not obj.end_datatime:

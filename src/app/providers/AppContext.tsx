@@ -756,50 +756,106 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addLog(`Seans uzaytirildi (+${extraMinutes} daqiqa, ID: ${sessionId})`);
   };
 
-  const paySessionDebt = async (sessionId: string) => {
+  const addSessionCharge = async (sessionId: string, title: string, amount: number) => {
+    const cleanTitle = title.trim();
+    const cleanAmount = Math.max(0, Number(amount) || 0);
+    if (!cleanTitle || cleanAmount <= 0) {
+      throw new Error("Izoh va summa to'g'ri kiritilishi shart");
+    }
+
+    const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
+    if (isServerOrder) {
+      setOrdersError(null);
+      await orderApi.addCharge(sessionId, cleanTitle, cleanAmount);
+      await Promise.all([refreshOrders(), refreshClients()]);
+      soundManager.playSuccess();
+      addLog(`Xarid/qarz qo'shildi: ${cleanTitle} (+${formatSum(cleanAmount)} UZS, ID: ${sessionId})`);
+      return;
+    }
+
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== sessionId) return s;
+        const newCharge = {
+          id: 'ch_' + Date.now(),
+          chargeType: 'purchase' as const,
+          title: cleanTitle,
+          amount: cleanAmount,
+          createdAt: new Date().toISOString(),
+        };
+        const nextExtraDebt = (s.extraDebt || 0) + cleanAmount;
+        const baseUnpaid = s.paymentStatus === 'full' ? 0 : Math.max(0, s.totalAmount - (s.depositAmount || 0));
+        return {
+          ...s,
+          extraDebt: nextExtraDebt,
+          currentDebt: baseUnpaid + nextExtraDebt,
+          extraCharges: [...(s.extraCharges || []), newCharge],
+        };
+      })
+    );
+    soundManager.playSuccess();
+    addLog(`Xarid/qarz qo'shildi: ${cleanTitle} (+${formatSum(cleanAmount)} UZS, ID: ${sessionId})`);
+  };
+
+  const paySessionDebt = async (sessionId: string, amount?: number) => {
     const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
     if (isServerOrder) {
       setOrdersError(null);
       try {
-        await orderApi.payDebt(sessionId);
+        await orderApi.payDebt(sessionId, amount);
         await Promise.all([refreshOrders(), refreshClients()]);
         soundManager.playSuccess();
-        addLog(`Qo'shilgan vaqt qarzi to'landi (API ID: ${sessionId})`);
+        addLog(
+          amount !== undefined
+            ? `Seans qarzidan to'lov qilindi (${formatSum(amount)} UZS, API ID: ${sessionId})`
+            : `Seans qarzi to'liq to'landi (API ID: ${sessionId})`
+        );
         return;
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Qarzni to'lashda xatolik";
         setOrdersError(msg);
-        return;
+        throw err;
       }
     }
 
     setSessions((prev) =>
       prev.map((s) => {
         if (s.id !== sessionId) return s;
-        const debt = s.extraDebt || 0;
+        const extra = s.extraDebt || 0;
+        const nextTotal = s.totalAmount + extra;
+        const currentPaid = s.paymentStatus === 'full' ? s.totalAmount : s.depositAmount || 0;
+        const due = Math.max(0, nextTotal - currentPaid);
+        const applied = amount !== undefined ? Math.min(Math.max(0, amount), due) : due;
+        const nextPaid = currentPaid + applied;
+        const nextStatus = nextPaid >= nextTotal ? ('full' as const) : nextPaid > 0 ? ('deposit' as const) : ('postpaid' as const);
         return {
           ...s,
-          totalAmount: s.totalAmount + debt,
-          depositAmount: (s.depositAmount || 0) + debt,
+          totalAmount: nextTotal,
+          depositAmount: nextPaid,
+          paymentStatus: nextStatus,
           extraDebt: 0,
+          baseUnpaid: Math.max(0, nextTotal - nextPaid),
+          currentDebt: Math.max(0, nextTotal - nextPaid),
         };
       })
     );
     soundManager.playSuccess();
-    addLog(`Qo'shilgan vaqt qarzi to'landi (ID: ${sessionId})`);
+    addLog(`Seans qarzi to'landi (ID: ${sessionId})`);
   };
 
-  const finishSession = async (sessionId: string, leaveDebt: boolean = false) => {
+  const finishSession = async (sessionId: string, leaveDebt: boolean = false, payAmount?: number) => {
     const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
     if (isServerOrder) {
       setOrdersError(null);
       try {
-        await orderApi.finish(sessionId, leaveDebt);
+        await orderApi.finish(sessionId, leaveDebt, payAmount);
         await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
         soundManager.playSuccess();
         addLog(
           leaveDebt
             ? `Seans qarzga yozib yakunlandi (API ID: ${sessionId})`
+            : payAmount !== undefined
+            ? `Seans yakunlandi (to'lov: ${formatSum(payAmount)} UZS, API ID: ${sessionId})`
             : `Seans yakunlandi (API ID: ${sessionId})`
         );
         return;
@@ -816,17 +872,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const nowIso = new Date().toISOString();
 
     setSessions((prev) =>
-      prev.map((s) =>
-        s.id === sessionId
-          ? {
-              ...s,
-              status: 'completed' as const,
-              paymentStatus: leaveDebt ? s.paymentStatus : ('full' as const),
-              extraDebt: leaveDebt ? s.extraDebt : 0,
-              completedAt: nowIso,
-            }
-          : s
-      )
+      prev.map((s) => {
+        if (s.id !== sessionId) return s;
+        const nextTotal = s.totalAmount + (s.extraDebt || 0);
+        const currentPaid = s.paymentStatus === 'full' ? s.totalAmount : s.depositAmount || 0;
+        const due = Math.max(0, nextTotal - currentPaid);
+        const applied =
+          payAmount !== undefined
+            ? Math.min(Math.max(0, payAmount), due)
+            : leaveDebt
+            ? 0
+            : due;
+        const nextPaid = currentPaid + applied;
+        const nextRemaining = Math.max(0, nextTotal - nextPaid);
+        const nextStatus =
+          nextRemaining <= 0 ? ('full' as const) : nextPaid > 0 ? ('deposit' as const) : ('postpaid' as const);
+        return {
+          ...s,
+          status: 'completed' as const,
+          totalAmount: nextTotal,
+          depositAmount: nextPaid,
+          paymentStatus: nextStatus,
+          extraDebt: 0,
+          baseUnpaid: nextRemaining,
+          currentDebt: nextRemaining,
+          completedAt: nowIso,
+        };
+      })
     );
 
     if (session.roomId) {
@@ -1364,6 +1436,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         refreshOrders,
         addSession,
         extendSessionTime,
+        addSessionCharge,
         paySessionDebt,
         finishSession,
         startBookingSession,

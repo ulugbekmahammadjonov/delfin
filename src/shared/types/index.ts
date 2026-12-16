@@ -68,6 +68,14 @@ export interface BarOrderItem {
   quantity: number;
 }
 
+export interface SessionExtraCharge {
+  id: string;
+  chargeType: 'purchase' | 'extra_time';
+  title: string;
+  amount: number;
+  createdAt?: string;
+}
+
 export type SessionType = 'instant' | 'booking';
 export type SessionStatus = 'active' | 'overtime' | 'booking' | 'completed';
 export type PaymentStatus = 'full' | 'deposit' | 'postpaid';
@@ -88,6 +96,9 @@ export interface Session {
   baseAmount: number;
   extraAmount: number;
   extraDebt?: number;
+  baseUnpaid?: number;
+  currentDebt?: number;
+  extraCharges?: SessionExtraCharge[];
   barOrders: BarOrderItem[];
   barTotal: number;
   totalAmount: number;
@@ -200,8 +211,9 @@ export interface AppContextType {
   addSession: (sessionData: Partial<Session> & { clientName: string; phone: string }) => Promise<Session | void> | Session;
   updateSession: (sessionId: string, updates: Partial<Session>) => void;
   extendSessionTime: (sessionId: string, extraMinutes: number) => Promise<void> | void;
-  paySessionDebt: (sessionId: string) => Promise<void> | void;
-  finishSession: (sessionId: string, leaveDebt?: boolean) => Promise<void> | void;
+  addSessionCharge: (sessionId: string, title: string, amount: number) => Promise<void>;
+  paySessionDebt: (sessionId: string, amount?: number) => Promise<void> | void;
+  finishSession: (sessionId: string, leaveDebt?: boolean, payAmount?: number) => Promise<void> | void;
   startBookingSession: (sessionId: string) => Promise<void> | void;
   cancelBooking: (sessionId: string, reason?: string) => Promise<void> | void;
   addBarOrderToSession: (sessionId: string, orderedItem: BarOrderItem) => void;
