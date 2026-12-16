@@ -77,7 +77,7 @@ export interface SessionExtraCharge {
 }
 
 export type SessionType = 'instant' | 'booking';
-export type SessionStatus = 'active' | 'overtime' | 'booking' | 'completed';
+export type SessionStatus = 'active' | 'overtime' | 'booking' | 'completed' | 'cancelled';
 export type PaymentStatus = 'full' | 'deposit' | 'postpaid';
 export type PaymentMethod = 'cash' | 'card' | 'qr' | 'mixed';
 

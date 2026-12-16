@@ -442,6 +442,15 @@ export default function RegistrationView() {
   };
 
   const getTimerDetails = (session: Session) => {
+    if (session.status === 'cancelled') {
+      return {
+        label: 'Bekor qilingan',
+        statusClass: 'text-rose-500 dark:text-rose-400 font-bold',
+        isOvertime: false,
+        isWarning: false,
+      };
+    }
+
     if (session.status === 'completed') {
       return { label: 'Yakunlangan', statusClass: 'text-slate-400', isOvertime: false, isWarning: false };
     }
@@ -518,12 +527,14 @@ export default function RegistrationView() {
     if (activeTab === 'active') return s.status === 'active';
     if (activeTab === 'overtime') return s.status === 'overtime';
     if (activeTab === 'booking') return s.status === 'booking';
-    if (activeTab === 'completed') return s.status === 'completed' && isWithinLast24Hours(s);
+    if (activeTab === 'completed') {
+      return (s.status === 'completed' || s.status === 'cancelled') && isWithinLast24Hours(s);
+    }
     return true;
   });
 
   const sortedSessions = [...filteredSessions].sort((a, b) => {
-    const order: Record<string, number> = { overtime: 0, active: 1, booking: 2, completed: 3 };
+    const order: Record<string, number> = { overtime: 0, active: 1, booking: 2, completed: 3, cancelled: 3 };
     return (order[a.status] ?? 4) - (order[b.status] ?? 4);
   });
 
@@ -531,7 +542,9 @@ export default function RegistrationView() {
   const countActive = sessions.filter((s) => s.status === 'active').length;
   const countOvertime = sessions.filter((s) => s.status === 'overtime').length;
   const countBooking = sessions.filter((s) => s.status === 'booking').length;
-  const countCompleted = sessions.filter((s) => s.status === 'completed' && isWithinLast24Hours(s)).length;
+  const countCompleted = sessions.filter(
+    (s) => (s.status === 'completed' || s.status === 'cancelled') && isWithinLast24Hours(s)
+  ).length;
 
   const doesSessionBelongToRoom = (s: Session, roomId: string, roomName: string) =>
     s.roomId === roomId || (!s.roomId && s.roomName === roomName);
@@ -564,7 +577,7 @@ export default function RegistrationView() {
   };
 
   const completedRows = sortedSessions
-    .filter((s) => s.status === 'completed' && isWithinLast24Hours(s))
+    .filter((s) => (s.status === 'completed' || s.status === 'cancelled') && isWithinLast24Hours(s))
     .sort((a, b) => getCompletedSortTime(b) - getCompletedSortTime(a));
 
   const renderSessionsTable = (
@@ -615,6 +628,7 @@ export default function RegistrationView() {
                 const isActive = session.status === 'active';
                 const isBooking = session.status === 'booking';
                 const isCompleted = session.status === 'completed';
+                const isCancelled = session.status === 'cancelled';
                 const cleanDigits = (p?: string) => (p || '').replace(/\D/g, '');
                 const matchedSessionClient =
                   (session.clientId && clients.find((c) => c.id === session.clientId)) ||
@@ -633,6 +647,8 @@ export default function RegistrationView() {
                         ? 'bg-rose-50/50 dark:bg-rose-950/20 hover:bg-rose-50 dark:hover:bg-rose-950/30'
                         : isBooking
                         ? 'bg-sky-50/30 dark:bg-sky-950/10 hover:bg-sky-50/60 dark:hover:bg-sky-950/20'
+                        : isCancelled
+                        ? 'bg-rose-50/30 dark:bg-rose-950/10 opacity-80 hover:bg-rose-50/60 dark:hover:bg-rose-950/20'
                         : isCompleted
                         ? 'opacity-75 hover:bg-slate-50 dark:hover:bg-slate-800/40'
                         : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
@@ -660,6 +676,11 @@ export default function RegistrationView() {
                       {isCompleted && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
                           Yakunlangan
+                        </span>
+                      )}
+                      {isCancelled && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                          Bekor qilingan
                         </span>
                       )}
                     </td>
@@ -746,7 +767,6 @@ export default function RegistrationView() {
 
                     {showDebtCol && (() => {
                       const rowDebt = getSessionCurrentDebt(session);
-                      const chargesCount = (session.extraCharges || []).length;
                       return (
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           {rowDebt > 0 ? (
@@ -754,15 +774,6 @@ export default function RegistrationView() {
                               <span className="font-mono font-extrabold text-rose-600 dark:text-rose-400">
                                 {formatSum(rowDebt)} UZS
                               </span>
-                              {chargesCount > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setDetailSessionId(session.id)}
-                                  className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline font-semibold"
-                                >
-                                  {chargesCount} ta xarid/vaqt
-                                </button>
-                              )}
                               <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 cursor-pointer select-none bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors">
                                 {rowActionLoading[session.id] === 'payDebt' ? (
                                   <Loader2 className="w-3 h-3 animate-spin" />

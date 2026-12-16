@@ -15,9 +15,11 @@ from .serializers import OrderListSerializer, QuickRegistrationSerializer
 class OrderListView(APIView):
     def get(self, request):
         base_qs = Order.objects.select_related('room', 'client').prefetch_related('bar_items', 'extra_charges')
-        active_or_other = list(base_qs.exclude(status__in=['booking', 'completed']))
+        active_or_other = list(base_qs.exclude(status__in=['booking', 'completed', 'cancelled']))
         bookings = list(base_qs.filter(status='booking').order_by('start_datatime', 'id'))
-        completed = list(base_qs.filter(status='completed').order_by('-finished_datatime', '-updated_at', '-id'))
+        completed = list(
+            base_qs.filter(status__in=['completed', 'cancelled']).order_by('-finished_datatime', '-updated_at', '-id')
+        )
         orders = active_or_other + bookings + completed
         serializer = OrderListSerializer(orders, many=True)
         return api_success(data=serializer.data)
@@ -154,14 +156,23 @@ class OrderUpdateView(APIView):
             order.room = new_room
         if 'person_count' in data:
             order.person_count = max(1, int(data['person_count']))
+        start_dt_raw = data.get('start_datetime') or data.get('booking_datetime')
         if 'duration_hours' in data:
             order.duration_hours = float(data['duration_hours'])
-        if 'booking_datetime' in data and data['booking_datetime']:
+            if order.start_datatime and not start_dt_raw:
+                order.end_datatime = order.start_datatime + timedelta(hours=order.duration_hours)
+                if order.status in ('active', 'overtime'):
+                    order.status = 'overtime' if order.end_datatime <= timezone.now() else 'active'
+        if start_dt_raw:
             from django.utils.dateparse import parse_datetime
-            dt = parse_datetime(str(data['booking_datetime']))
+            dt = parse_datetime(str(start_dt_raw))
             if dt:
+                if timezone.is_naive(dt):
+                    dt = timezone.make_aware(dt, timezone.get_current_timezone())
                 order.start_datatime = dt
                 order.end_datatime = dt + timedelta(hours=order.duration_hours)
+                if order.status in ('active', 'overtime'):
+                    order.status = 'overtime' if order.end_datatime <= timezone.now() else 'active'
         if 'is_exclusive' in data:
             order.is_exclusive = bool(data['is_exclusive'])
         if 'price' in data:
@@ -269,7 +280,8 @@ class OrderCancelView(APIView):
         order = get_object_or_404(Order, pk=pk)
         before_unpaid = _get_order_unpaid(order)
         order.status = 'cancelled'
-        order.save(update_fields=['status', 'updated_at'])
+        order.finished_datatime = timezone.now()
+        order.save(update_fields=['status', 'finished_datatime', 'updated_at'])
         _sync_client_debt(order, before_unpaid)
         order.room.recalculate_status()
         return Response(status=status.HTTP_200_OK)

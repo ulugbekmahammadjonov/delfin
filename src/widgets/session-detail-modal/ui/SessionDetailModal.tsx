@@ -11,10 +11,19 @@ import {
   User,
   Phone,
   DoorClosed,
+  Pencil,
+  Save,
+  Calendar,
 } from 'lucide-react';
 import { useApp } from '@/app/providers/AppContext';
+import { PaymentStatus, PaymentMethod } from '@/shared/types';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
-import { formatSum, formatTime24 } from '@/shared/utils/dateUtils';
+import {
+  formatSum,
+  formatTime24,
+  formatDateDDMMYYYY,
+  getCurrentDateString,
+} from '@/shared/utils/dateUtils';
 
 interface SessionDetailModalProps {
   sessionId: string | null;
@@ -24,13 +33,31 @@ interface SessionDetailModalProps {
 export default function SessionDetailModal({ sessionId, onClose }: SessionDetailModalProps) {
   const {
     sessions,
+    rooms,
     clients,
     addSessionCharge,
     paySessionDebt,
     finishSession,
+    updateSession,
   } = useApp();
 
   const session = sessionId ? sessions.find((s) => s.id === sessionId) || null : null;
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editRoomId, setEditRoomId] = useState('');
+  const [editGuests, setEditGuests] = useState('1');
+  const [editStartDate, setEditStartDate] = useState(getCurrentDateString());
+  const [editStartTime, setEditStartTime] = useState('');
+  const [editDuration, setEditDuration] = useState<number>(1.5);
+  const [editTotalAmount, setEditTotalAmount] = useState<number>(0);
+  const [editPaymentStatus, setEditPaymentStatus] = useState<PaymentStatus>('full');
+  const [editDepositAmount, setEditDepositAmount] = useState<number>(0);
+  const [editPaymentMethod, setEditPaymentMethod] = useState<PaymentMethod>('cash');
+  const [editNotes, setEditNotes] = useState('');
+  const [isEditSaving, setIsEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const [chargeTitle, setChargeTitle] = useState('');
   const [chargeAmount, setChargeAmount] = useState<number>(0);
@@ -64,7 +91,100 @@ export default function SessionDetailModal({ sessionId, onClose }: SessionDetail
     setPayInput(Math.round(currentDebt));
     setPayError(null);
     setChargeError(null);
+    setIsEditing(false);
+    setEditError(null);
   }, [sessionId, currentDebt]);
+
+  const getDateStrFromIso = (iso?: string | null): string => {
+    if (!iso) return getCurrentDateString();
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return getCurrentDateString();
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const startEditMode = () => {
+    if (!session) return;
+    setEditName(session.clientName || '');
+    setEditPhone(session.phone || '');
+    setEditRoomId(session.roomId || (rooms[0]?.id ?? ''));
+    setEditGuests(String(session.guestsCount || 1));
+    setEditStartDate(getDateStrFromIso(session.startTime));
+    setEditStartTime(
+      session.startTime
+        ? formatTime24(session.startTime)
+        : session.bookingTime || formatTime24(new Date())
+    );
+    setEditDuration(session.durationHours || 1.5);
+    setEditTotalAmount(Math.round(session.totalAmount || 0));
+    setEditPaymentStatus(session.paymentStatus || 'full');
+    setEditDepositAmount(Math.round(session.depositAmount || 0));
+    setEditPaymentMethod(session.paymentMethod || 'cash');
+    setEditNotes(session.notes || '');
+    setEditError(null);
+    setIsEditing(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session) return;
+    if (!editName.trim()) {
+      setEditError("Iltimos, mijoz ismini kiriting!");
+      return;
+    }
+    const timeMatch = editStartTime.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!timeMatch) {
+      setEditError("Iltimos, vaqtni 24-soatlik formatda kiriting (masalan: 13:30)!");
+      return;
+    }
+    const hh = Number(timeMatch[1]);
+    const mm = Number(timeMatch[2]);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+      setEditError("Vaqt noto'g'ri kiritilgan (soat 00–23, daqiqa 00–59)!");
+      return;
+    }
+    const normalizedTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    const [y, m, d] = (editStartDate || getCurrentDateString()).split('-').map(Number);
+    const startDateObj = new Date(y, m - 1, d, hh, mm, 0, 0);
+    const durationNum = Number(editDuration) || 1.5;
+    const endDateObj = new Date(startDateObj.getTime() + durationNum * 3600000);
+
+    const selectedRoom = rooms.find((r) => r.id === editRoomId);
+    setIsEditSaving(true);
+    setEditError(null);
+    try {
+      await updateSession(session.id, {
+        clientName: editName.trim(),
+        phone: editPhone.trim(),
+        roomId: editRoomId,
+        roomName: selectedRoom ? selectedRoom.name : session.roomName,
+        guestsCount: Math.max(1, parseInt(editGuests, 10) || 1),
+        durationHours: durationNum,
+        startTime: startDateObj.toISOString(),
+        endTime: endDateObj.toISOString(),
+        ...(session.status === 'booking'
+          ? { bookingDate: editStartDate, bookingTime: normalizedTime }
+          : {}),
+        totalAmount: Number(editTotalAmount) || 0,
+        paymentStatus: editPaymentStatus,
+        depositAmount:
+          editPaymentStatus === 'full'
+            ? Number(editTotalAmount) || 0
+            : editPaymentStatus === 'deposit'
+            ? Number(editDepositAmount) || 0
+            : 0,
+        paymentMethod: editPaymentMethod,
+        notes: editNotes.trim(),
+      });
+      setIsEditing(false);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "Ma'lumotlarni saqlashda xatolik");
+    } finally {
+      setIsEditSaving(false);
+    }
+  };
 
   if (!session) return null;
 
@@ -142,9 +262,16 @@ export default function SessionDetailModal({ sessionId, onClose }: SessionDetail
               <User className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-extrabold text-base text-slate-900 dark:text-white truncate">
-                {session.clientName}
-              </h2>
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="font-extrabold text-base text-slate-900 dark:text-white truncate">
+                  {session.clientName}
+                </h2>
+                {session.status === 'cancelled' && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0">
+                    Bekor qilingan
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
                 <span className="inline-flex items-center gap-1 font-mono">
                   <Phone className="w-3 h-3" /> {session.phone}
@@ -162,16 +289,236 @@ export default function SessionDetailModal({ sessionId, onClose }: SessionDetail
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {session.status !== 'completed' && session.status !== 'cancelled' && !isEditing && (
+              <button
+                type="button"
+                onClick={startEditMode}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white shadow-xs inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Tahrirlash</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <div className="p-5 space-y-5 text-xs max-h-[80vh] overflow-y-auto">
+          {isEditing ? (
+            <form onSubmit={handleSaveEdit} className="space-y-4">
+              {editError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-semibold">
+                  {editError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    Mijoz ismi *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    Telefon raqami
+                  </label>
+                  <input
+                    type="text"
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    Sauna
+                  </label>
+                  <select
+                    value={editRoomId}
+                    onChange={(e) => setEditRoomId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  >
+                    {rooms.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    Mehmonlar soni
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={editGuests}
+                    onChange={(e) => setEditGuests(e.target.value.replace(/\D/g, ''))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    {session.status === 'booking' ? 'Kelish sanasi' : 'Kirish sanasi'}
+                  </label>
+                  <div className="relative">
+                    <div className="w-full px-3 py-2 pr-8 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold flex items-center justify-between">
+                      <span>{formatDateDDMMYYYY(editStartDate)}</span>
+                      <Calendar className="w-4 h-4 text-slate-400" />
+                    </div>
+                    <input
+                      type="date"
+                      value={editStartDate}
+                      onChange={(e) => setEditStartDate(e.target.value || getCurrentDateString())}
+                      onClick={(e) => {
+                        try {
+                          (e.currentTarget as HTMLInputElement).showPicker?.();
+                        } catch {}
+                      }}
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    {session.status === 'booking' ? 'Kelish vaqti (24s)' : 'Kirish vaqti (24s)'}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={5}
+                    placeholder="13:30"
+                    value={editStartTime}
+                    onChange={(e) => setEditStartTime(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    Davomiylik (soat)
+                  </label>
+                  <select
+                    value={String(editDuration)}
+                    onChange={(e) => setEditDuration(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  >
+                    <option value="1">1 soat</option>
+                    <option value="1.5">1.5 soat</option>
+                    <option value="2">2 soat</option>
+                    <option value="2.5">2.5 soat</option>
+                    <option value="3">3 soat</option>
+                    <option value="4">4 soat</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    Asosiy to'lov summasi (UZS)
+                  </label>
+                  <FormattedNumberInput
+                    value={editTotalAmount}
+                    onValueChange={(num) => setEditTotalAmount(num)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    To'lov holati
+                  </label>
+                  <select
+                    value={editPaymentStatus}
+                    onChange={(e) => setEditPaymentStatus(e.target.value as PaymentStatus)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  >
+                    <option value="full">To'liq to'landi</option>
+                    <option value="deposit">Oldindan to'lov (Zalog)</option>
+                    <option value="postpaid">Chiqishda to'lanadi</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    To'lov usuli
+                  </label>
+                  <select
+                    value={editPaymentMethod}
+                    onChange={(e) => setEditPaymentMethod(e.target.value as PaymentMethod)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  >
+                    <option value="cash">Naqd pul</option>
+                    <option value="card">Plastik karta</option>
+                    <option value="qr">Click / Payme</option>
+                    <option value="mixed">Aralash to'lov</option>
+                  </select>
+                </div>
+              </div>
+
+              {editPaymentStatus === 'deposit' && (
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    Olingan avans / zalog (UZS)
+                  </label>
+                  <FormattedNumberInput
+                    value={editDepositAmount}
+                    onValueChange={(num) => setEditDepositAmount(num)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-bold text-sky-600 dark:text-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  Izoh
+                </label>
+                <input
+                  type="text"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={isEditSaving}
+                  onClick={() => setIsEditing(false)}
+                  className="px-4 py-2 rounded-xl font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                >
+                  Bekor qilish
+                </button>
+                <button
+                  type="submit"
+                  disabled={isEditSaving}
+                  className="px-5 py-2 rounded-xl font-bold text-white bg-sky-600 hover:bg-sky-500 shadow-sm inline-flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  {isEditSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  <span>{isEditSaving ? 'Saqlanmoqda...' : "O'zgarishlarni saqlash"}</span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
           {/* Summary KPI Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
@@ -377,7 +724,7 @@ export default function SessionDetailModal({ sessionId, onClose }: SessionDetail
                   <span>To'lovni saqlash</span>
                 </button>
 
-                {session.status !== 'completed' && (
+                {session.status !== 'completed' && session.status !== 'cancelled' && (
                   <>
                     <button
                       type="button"
@@ -412,6 +759,8 @@ export default function SessionDetailModal({ sessionId, onClose }: SessionDetail
               <CheckCircle2 className="w-4 h-4" />
               <span>Ushbu seans bo'yicha to'lanmagan qarz yo'q.</span>
             </div>
+          )}
+            </>
           )}
         </div>
       </div>

@@ -658,9 +658,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         : Array.isArray(rawData?.results)
         ? rawData.results
         : [];
-      const mapped = rawList
-        .filter((item: any) => (item.status || '').toLowerCase() !== 'cancelled')
-        .map(mapBackendOrderToSession);
+      const mapped = rawList.map(mapBackendOrderToSession);
       setSessions(mapped);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Buyurtmalar ro'yxatini yuklashda xatolik";
@@ -1015,7 +1013,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const session = sessions.find((s) => s.id === sessionId);
     if (!session) return;
 
-    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    const nowIso = new Date().toISOString();
+    setSessions((prev) =>
+      prev.map((s) =>
+        s.id === sessionId
+          ? {
+              ...s,
+              status: 'cancelled' as const,
+              completedAt: nowIso,
+              currentDebt: 0,
+              baseUnpaid: 0,
+              extraDebt: 0,
+            }
+          : s
+      )
+    );
     addLog(`DIQQAT: Bron bekor qilindi! (${session.clientName}, sauna: ${session.roomName}, sababi: ${reason})`);
   };
 
@@ -1043,7 +1055,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (updates.paymentMethod !== undefined) {
           payload.payment_method = updates.paymentMethod === 'card' || updates.paymentMethod === 'qr' ? 'card' : 'cash';
         }
-        if (updates.bookingDate || updates.bookingTime) {
+        if (updates.startTime) {
+          payload.start_datetime = updates.startTime;
+        } else if (updates.bookingDate || updates.bookingTime) {
           payload.booking_datetime = buildBookingIso(updates.bookingDate, updates.bookingTime);
         }
         await orderApi.update(sessionId, payload);
