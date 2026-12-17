@@ -1,5 +1,6 @@
 import { apiRequest, ApiEnvelope } from './httpClient';
 import { Room, RoomStatus } from '@/shared/types';
+import { formatRoomName } from '@/shared/utils/dateUtils';
 
 export type BackendRoomStatus = 'empty' | 'in_partial_user' | 'in_full_use';
 
@@ -32,7 +33,7 @@ export function mapBackendRoomToRoom(
   const capacity = detail?.capacity ?? (item.name.toLowerCase().includes('katta') ? 30 : 7);
   return {
     id: String(item.id),
-    name: detail?.name || item.name,
+    name: formatRoomName(detail?.name || item.name),
     type: 'standard',
     capacity: Number(capacity) || 7,
     status: mapRoomStatus(detail?.status || item.status),

@@ -48,7 +48,7 @@ export default function RoomsView() {
               </span>
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              Mavjud saunalar: <strong>Kichik sauna (7 kishi)</strong> va <strong>Katta sauna (30 kishi)</strong>. Bo'sh joylar bo'lsa yangi mijozlar qabul qilinishi mumkin.
+              Mavjud saunalar: <strong>Kichik sauna</strong> va <strong>Katta sauna</strong>. Bo'sh joylar bo'lsa yangi mijozlar qabul qilinishi mumkin.
             </p>
           </div>
         </div>

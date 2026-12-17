@@ -14,9 +14,9 @@ const DEFAULT_NOTES = [
   "Saqlangan seanslar, bronlar va CRM ma'lumotlari o'chib ketmaydi",
 ];
 
-const CHECK_INTERVAL_MS = 60 * 1000;
+const CHECK_INTERVAL_MS = 15 * 1000;
 const SNOOZE_DURATION_MS = 10 * 60 * 1000;
-const FOCUS_DEBOUNCE_MS = 15 * 1000;
+const FOCUS_DEBOUNCE_MS = 5 * 1000;
 
 export default function AppUpdateModal() {
   const [updateInfo, setUpdateInfo] = useState<VersionManifest | null>(null);

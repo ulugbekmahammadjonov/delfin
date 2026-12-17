@@ -30,4 +30,4 @@ class Room(models.Model):
         self.save(update_fields=['status'])
 
     def __str__(self):
-        return f'{self.name} ({self.capacity} kishilik)'
+        return self.name
