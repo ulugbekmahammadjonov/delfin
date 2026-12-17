@@ -1014,6 +1014,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!session) return;
 
     const nowIso = new Date().toISOString();
+    const nowDate = nowIso.slice(0, 10);
+    const nowTime = formatTime24(nowIso);
     setSessions((prev) =>
       prev.map((s) =>
         s.id === sessionId
@@ -1027,6 +1029,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }
           : s
       )
+    );
+    const cleanDigits = (p?: string) => (p || '').replace(/\D/g, '');
+    setClients((prevClients) =>
+      prevClients.map((c) => {
+        const isMatch =
+          (session.clientId && c.id === session.clientId) ||
+          (cleanDigits(c.phone) && cleanDigits(c.phone) === cleanDigits(session.phone));
+        if (!isMatch) return c;
+        return {
+          ...c,
+          cancelledCount: (c.cancelledCount || 0) + 1,
+          cancelledDates: [
+            {
+              id: session.id,
+              date: nowDate,
+              time: nowTime,
+              bookingDate: session.startTime ? session.startTime.slice(0, 10) : '',
+              bookingTime: session.bookingTime || '',
+              roomName: session.roomName,
+            },
+            ...(c.cancelledDates || []),
+          ],
+        };
+      })
     );
     addLog(`DIQQAT: Bron bekor qilindi! (${session.clientName}, sauna: ${session.roomName}, sababi: ${reason})`);
   };

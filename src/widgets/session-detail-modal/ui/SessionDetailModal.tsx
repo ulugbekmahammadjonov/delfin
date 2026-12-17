@@ -11,7 +11,6 @@ import {
   User,
   Phone,
   DoorClosed,
-  Pencil,
   Save,
   Calendar,
 } from 'lucide-react';
@@ -139,28 +138,6 @@ export default function SessionDetailModal({
     return `${year}-${month}-${day}`;
   };
 
-  const startEditMode = () => {
-    if (!session) return;
-    setEditName(session.clientName || '');
-    setEditPhone(session.phone || '');
-    setEditRoomId(session.roomId || (rooms[0]?.id ?? ''));
-    setEditGuests(String(session.guestsCount || 1));
-    setEditStartDate(getDateStrFromIso(session.startTime));
-    setEditStartTime(
-      session.startTime
-        ? formatTime24(session.startTime)
-        : session.bookingTime || formatTime24(new Date())
-    );
-    setEditDuration(session.durationHours || 1.5);
-    setEditTotalAmount(Math.round(session.totalAmount || 0));
-    setEditPaymentStatus(session.paymentStatus || 'full');
-    setEditDepositAmount(Math.round(session.depositAmount || 0));
-    setEditPaymentMethod(session.paymentMethod || 'cash');
-    setEditNotes(session.notes || '');
-    setEditError(null);
-    setIsEditing(true);
-  };
-
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session) return;
@@ -212,7 +189,11 @@ export default function SessionDetailModal({
         paymentMethod: editPaymentMethod,
         notes: editNotes.trim(),
       });
-      setIsEditing(false);
+      if (initialEdit) {
+        onClose();
+      } else {
+        setIsEditing(false);
+      }
     } catch (err) {
       setEditError(err instanceof Error ? err.message : "Ma'lumotlarni saqlashda xatolik");
     } finally {
@@ -320,20 +301,23 @@ export default function SessionDetailModal({
                   </span>
                 )}
               </div>
+              {matchedClient && (
+                <div className="mt-1">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      (matchedClient.cancelledCount || 0) > 0
+                        ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    Bekor qilgan: {matchedClient.cancelledCount || 0} marta
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {session.status !== 'completed' && session.status !== 'cancelled' && !isEditing && (
-              <button
-                type="button"
-                onClick={startEditMode}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white shadow-xs inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Tahrirlash</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={onClose}
@@ -536,7 +520,7 @@ export default function SessionDetailModal({
                 <button
                   type="button"
                   disabled={isEditSaving}
-                  onClick={() => setIsEditing(false)}
+                  onClick={() => (initialEdit ? onClose() : setIsEditing(false))}
                   className="px-4 py-2 rounded-xl font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
                 >
                   Bekor qilish
