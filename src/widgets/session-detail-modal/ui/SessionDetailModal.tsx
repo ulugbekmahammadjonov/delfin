@@ -27,10 +27,15 @@ import {
 
 interface SessionDetailModalProps {
   sessionId: string | null;
+  initialEdit?: boolean;
   onClose: () => void;
 }
 
-export default function SessionDetailModal({ sessionId, onClose }: SessionDetailModalProps) {
+export default function SessionDetailModal({
+  sessionId,
+  initialEdit = false,
+  onClose,
+}: SessionDetailModalProps) {
   const {
     sessions,
     rooms,
@@ -90,10 +95,39 @@ export default function SessionDetailModal({ sessionId, onClose }: SessionDetail
   useEffect(() => {
     setPayInput(Math.round(currentDebt));
     setPayError(null);
-    setChargeError(null);
-    setIsEditing(false);
-    setEditError(null);
   }, [sessionId, currentDebt]);
+
+  useEffect(() => {
+    setChargeError(null);
+    setEditError(null);
+    if (
+      session &&
+      initialEdit &&
+      session.status !== 'completed' &&
+      session.status !== 'cancelled'
+    ) {
+      setEditName(session.clientName || '');
+      setEditPhone(session.phone || '');
+      setEditRoomId(session.roomId || (rooms[0]?.id ?? ''));
+      setEditGuests(String(session.guestsCount || 1));
+      setEditStartDate(getDateStrFromIso(session.startTime));
+      setEditStartTime(
+        session.startTime
+          ? formatTime24(session.startTime)
+          : session.bookingTime || formatTime24(new Date())
+      );
+      setEditDuration(session.durationHours || 1.5);
+      setEditTotalAmount(Math.round(session.totalAmount || 0));
+      setEditPaymentStatus(session.paymentStatus || 'full');
+      setEditDepositAmount(Math.round(session.depositAmount || 0));
+      setEditPaymentMethod(session.paymentMethod || 'cash');
+      setEditNotes(session.notes || '');
+      setIsEditing(true);
+    } else {
+      setIsEditing(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, initialEdit]);
 
   const getDateStrFromIso = (iso?: string | null): string => {
     if (!iso) return getCurrentDateString();

@@ -143,19 +143,29 @@ def _sync_client_debt(order: Order, before_unpaid: float = 0.0) -> None:
 class OrderUpdateView(APIView):
     def patch(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
-        before_unpaid = _get_order_unpaid(order)
         old_room = order.room
+        old_client = order.client
+        old_final_total = (
+            0.0
+            if order.status == 'cancelled'
+            else max(0.0, float(order.price or 0) - float(order.discount or 0))
+        )
         data = request.data or {}
 
-        if 'client_name' in data:
-            order.client_name = str(data['client_name']).strip()
-        if 'client_phone' in data:
-            order.client_phone = str(data['client_phone']).strip()
+        new_name = str(data['client_name']).strip() if 'client_name' in data else None
+        if 'client_name' in data and new_name:
+            order.client_name = new_name
+
+        new_phone = str(data['client_phone']).strip() if 'client_phone' in data else None
+        if 'client_phone' in data and new_phone:
+            order.client_phone = new_phone
+
         if 'room_id' in data:
             new_room = get_object_or_404(Room, pk=data['room_id'])
             order.room = new_room
         if 'person_count' in data:
             order.person_count = max(1, int(data['person_count']))
+
         start_dt_raw = data.get('start_datetime') or data.get('booking_datetime')
         if 'duration_hours' in data:
             order.duration_hours = float(data['duration_hours'])
@@ -173,21 +183,80 @@ class OrderUpdateView(APIView):
                 order.end_datatime = dt + timedelta(hours=order.duration_hours)
                 if order.status in ('active', 'overtime'):
                     order.status = 'overtime' if order.end_datatime <= timezone.now() else 'active'
+
         if 'is_exclusive' in data:
             order.is_exclusive = bool(data['is_exclusive'])
         if 'price' in data:
             order.price = float(data['price'])
+            if 'discount' not in data:
+                order.discount = 0
+        if 'discount' in data:
+            order.discount = max(0, int(data['discount'] or 0))
         if 'paid_amount' in data:
             order.payment_amount = float(data['paid_amount'])
         if 'payment_status' in data:
             order.payment_status = data['payment_status']
         if 'payment_method' in data:
-            order.payment_method = data['payment_method']
+            pm = str(data['payment_method']).strip().lower()
+            order.payment_method = 'card' if pm in ('card', 'qr') else 'cash'
         if 'description' in data:
             order.description = str(data['description'])
 
+        new_final_total = (
+            0.0
+            if order.status == 'cancelled'
+            else max(0.0, float(order.price or 0) - float(order.discount or 0))
+        )
+
+        # Resolve and synchronize CRM Client
+        target_client = old_client
+        reassigned_client = False
+        if old_client is not None:
+            if new_phone and new_phone != old_client.phone:
+                existing_other = Client.objects.filter(phone=new_phone).exclude(pk=old_client.pk).first()
+                if existing_other is not None:
+                    target_client = existing_other
+                    order.client = existing_other
+                    reassigned_client = True
+                else:
+                    old_client.phone = new_phone
+        elif order.client_phone:
+            target_client, created_client = Client.objects.get_or_create(
+                phone=order.client_phone,
+                defaults={'name': order.client_name},
+            )
+            if not created_client and new_name:
+                target_client.name = new_name
+            order.client = target_client
+            reassigned_client = True
+
         order.save()
-        _sync_client_debt(order, before_unpaid)
+
+        if reassigned_client and old_client is not None:
+            if order.status != 'cancelled':
+                old_client.visits_count = max(0, int(old_client.visits_count or 0) - 1)
+                old_client.total_spent = round(max(0.0, float(old_client.total_spent or 0) - old_final_total), 2)
+            old_client.sync_last_visit_date()
+            if old_client.visits_count == 0 and not old_client.orders.exclude(status='cancelled').exists():
+                old_client.last_visit_date = None
+            old_client.save()
+            old_client.recalculate_debt()
+
+        if target_client is not None:
+            if new_name:
+                target_client.name = new_name
+            if reassigned_client:
+                if order.status != 'cancelled':
+                    target_client.visits_count = int(target_client.visits_count or 0) + 1
+                    target_client.total_spent = round(max(0.0, float(target_client.total_spent or 0) + new_final_total), 2)
+            else:
+                delta_total = new_final_total - old_final_total
+                if delta_total != 0 and order.status != 'cancelled':
+                    target_client.total_spent = round(max(0.0, float(target_client.total_spent or 0) + delta_total), 2)
+            target_client.sync_last_visit_date()
+            target_client.save()
+            target_client.recalculate_debt()
+
         if old_room.id != order.room.id:
             old_room.recalculate_status()
         order.room.recalculate_status()

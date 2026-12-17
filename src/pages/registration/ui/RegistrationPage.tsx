@@ -85,6 +85,7 @@ export default function RegistrationView() {
   const [finishConfirmSession, setFinishConfirmSession] = useState<Session | null>(null);
   const [finishPayAmount, setFinishPayAmount] = useState<number>(0);
   const [detailSessionId, setDetailSessionId] = useState<string | null>(null);
+  const [detailInitialEdit, setDetailInitialEdit] = useState<boolean>(false);
 
   const runRowAction = async (sessionId: string, actionKey: string, fn: () => Promise<void> | void) => {
     setRowActionLoading((prev) => ({ ...prev, [sessionId]: actionKey }));
@@ -841,7 +842,7 @@ export default function RegistrationView() {
                                   className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-rose-600 hover:bg-rose-700 text-white transition-colors disabled:opacity-60 inline-flex items-center gap-1"
                                 >
                                   {busyAction === 'finish' && <Loader2 className="w-3 h-3 animate-spin" />}
-                                  <span>Seansni yakunlash</span>
+                                  <span>Yakunlash</span>
                                 </button>
                               </>
                             )}
@@ -868,7 +869,7 @@ export default function RegistrationView() {
                                   className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors disabled:opacity-60 inline-flex items-center gap-1"
                                 >
                                   {busyAction === 'finish' && <Loader2 className="w-3 h-3 animate-spin" />}
-                                  <span>Seansni yakunlash</span>
+                                  <span>Yakunlash</span>
                                 </button>
                               </>
                             )}
@@ -920,13 +921,31 @@ export default function RegistrationView() {
                             <button
                               type="button"
                               disabled={isRowBusy}
-                              onClick={() => setDetailSessionId(session.id)}
+                              onClick={() => {
+                                setDetailInitialEdit(false);
+                                setDetailSessionId(session.id);
+                              }}
                               className="px-2 py-1 rounded-lg text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 transition-colors inline-flex items-center gap-1 disabled:opacity-60"
                               title="Seans tafsilotlari, xarid qo'shish va qarz to'lash"
                             >
                               <Eye className="w-3 h-3" />
                               <span>Batafsil</span>
                             </button>
+
+                            {(isActive || isOvertime) && (
+                              <button
+                                type="button"
+                                disabled={isRowBusy}
+                                onClick={() => {
+                                  setDetailInitialEdit(true);
+                                  setDetailSessionId(session.id);
+                                }}
+                                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-sky-100 dark:hover:bg-sky-950/60 text-sky-600 dark:text-sky-400 transition-colors disabled:opacity-60"
+                                title="Seansni tahrirlash"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -1858,7 +1877,11 @@ export default function RegistrationView() {
       {/* Session Detail Modal (Charges, notes, partial/full settlement) */}
       <SessionDetailModal
         sessionId={detailSessionId}
-        onClose={() => setDetailSessionId(null)}
+        initialEdit={detailInitialEdit}
+        onClose={() => {
+          setDetailSessionId(null);
+          setDetailInitialEdit(false);
+        }}
       />
 
       {/* Finish Session Debt Confirmation Modal */}

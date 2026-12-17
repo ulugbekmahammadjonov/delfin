@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 
 class Client(models.Model):
@@ -14,6 +15,18 @@ class Client(models.Model):
     blacklist_reason = models.TextField(null=True, blank=True)
     notes = models.TextField(blank=True, default='')
     registered_date = models.DateField(auto_now_add=True)
+
+    def sync_last_visit_date(self):
+        latest = None
+        for o in self.orders.exclude(status='cancelled'):
+            dt = o.start_datatime or o.created_at
+            if dt:
+                local_d = timezone.localtime(dt).date() if timezone.is_aware(dt) else dt.date()
+                if latest is None or local_d > latest:
+                    latest = local_d
+        if latest is not None:
+            self.last_visit_date = latest
+        return self.last_visit_date
 
     def recalculate_debt(self):
         orders_debt = 0.0
