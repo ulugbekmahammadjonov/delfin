@@ -1072,9 +1072,82 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    const existingSession = sessions.find((s) => s.id === sessionId);
+    const updatedSession = existingSession ? { ...existingSession, ...updates } : null;
     setSessions((prev) =>
       prev.map((s) => (s.id === sessionId ? { ...s, ...updates } : s))
     );
+    if (existingSession && updatedSession) {
+      const cleanDigits = (p?: string) => (p || '').replace(/\D/g, '');
+      const oldPaid =
+        existingSession.paymentStatus === 'full'
+          ? existingSession.totalAmount
+          : existingSession.depositAmount || 0;
+      const oldUnpaid =
+        existingSession.paymentStatus === 'full'
+          ? 0
+          : Math.max(0, existingSession.totalAmount - oldPaid);
+      const newPaid =
+        updatedSession.paymentStatus === 'full'
+          ? updatedSession.totalAmount
+          : updatedSession.depositAmount || 0;
+      const newUnpaid =
+        updatedSession.paymentStatus === 'full'
+          ? 0
+          : Math.max(0, updatedSession.totalAmount - newPaid);
+      const totalDelta = (updatedSession.totalAmount || 0) - (existingSession.totalAmount || 0);
+      const debtDelta = newUnpaid - oldUnpaid;
+      const visitDate = updatedSession.startTime
+        ? new Date(updatedSession.startTime).toISOString().slice(0, 10)
+        : updatedSession.bookingDate && /^\d{4}-\d{2}-\d{2}$/.test(updatedSession.bookingDate)
+        ? updatedSession.bookingDate
+        : undefined;
+      const visitTime = updatedSession.startTime
+        ? formatTime24(updatedSession.startTime)
+        : updatedSession.bookingTime || undefined;
+
+      setClients((prevClients) =>
+        prevClients.map((c) => {
+          const isMatch =
+            (existingSession.clientId && c.id === existingSession.clientId) ||
+            (cleanDigits(c.phone) && cleanDigits(c.phone) === cleanDigits(existingSession.phone));
+          if (!isMatch) return c;
+          const updatedHistory = (c.visitsHistory || []).map((v) =>
+            v.id === sessionId
+              ? {
+                  ...v,
+                  ...(visitDate ? { date: visitDate } : {}),
+                  ...(visitTime ? { time: visitTime } : {}),
+                  roomName: updatedSession.roomName || v.roomName,
+                  guestsCount: updatedSession.guestsCount ?? v.guestsCount,
+                  durationHours: updatedSession.durationHours ?? v.durationHours,
+                  totalAmount: updatedSession.totalAmount ?? v.totalAmount,
+                  paymentStatus:
+                    updatedSession.paymentStatus === 'full'
+                      ? ('full' as const)
+                      : updatedSession.paymentStatus === 'deposit'
+                      ? ('deposit' as const)
+                      : ('debt' as const),
+                  paymentMethod:
+                    updatedSession.paymentMethod === 'card' || updatedSession.paymentMethod === 'qr'
+                      ? 'Karta'
+                      : 'Naqd',
+                  notes: updatedSession.notes ?? v.notes,
+                }
+              : v
+          );
+          return {
+            ...c,
+            name: updates.clientName || c.name,
+            phone: updates.phone || c.phone,
+            totalSpent: Math.max(0, (c.totalSpent || 0) + totalDelta),
+            debtAmount: Math.max(0, (c.debtAmount || 0) + debtDelta),
+            ...(visitDate ? { lastVisitDate: visitDate } : {}),
+            visitsHistory: updatedHistory,
+          };
+        })
+      );
+    }
     const session = sessions.find((s) => s.id === sessionId);
     addLog(`Bron ma'lumotlari yangilandi: ${updates.clientName || session?.clientName} (${updates.roomName || session?.roomName})`);
     soundManager.playSuccess();

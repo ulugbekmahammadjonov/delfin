@@ -93,11 +93,16 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
+_is_test = 'test' in sys.argv
 _is_migration = any(cmd in sys.argv for cmd in ('migrate', 'makemigrations'))
 DATABASE_URL = (
-    os.environ.get('DATABASE_URL_UNPOOLED') or os.environ.get('DATABASE_URL')
-    if _is_migration
-    else os.environ.get('DATABASE_URL')
+    None
+    if _is_test
+    else (
+        os.environ.get('DATABASE_URL_UNPOOLED') or os.environ.get('DATABASE_URL')
+        if _is_migration
+        else os.environ.get('DATABASE_URL')
+    )
 )
 if DATABASE_URL:
     DATABASES = {

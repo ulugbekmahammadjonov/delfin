@@ -44,6 +44,7 @@ class OrderListSerializer(serializers.ModelSerializer):
             'discount',
             'payment_amount',
             'payment_status',
+            'payment_method',
             'description',
             'client',
             'room',
