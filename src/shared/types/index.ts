@@ -35,6 +35,15 @@ export interface ClientVisit {
   notes?: string;
 }
 
+export interface ClientCancelledRecord {
+  id: string;
+  date: string;
+  time?: string;
+  bookingDate?: string;
+  bookingTime?: string;
+  roomName?: string;
+}
+
 export interface Client {
   id: string;
   phone: string;
@@ -48,6 +57,8 @@ export interface Client {
   isBlacklisted: boolean;
   blacklistReason: string | null;
   visitsHistory?: ClientVisit[];
+  cancelledCount?: number;
+  cancelledDates?: ClientCancelledRecord[];
   registeredDate?: string;
   notes?: string;
 }

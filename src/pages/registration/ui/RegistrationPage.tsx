@@ -879,16 +879,6 @@ export default function RegistrationView() {
                                 <button
                                   type="button"
                                   disabled={isRowBusy}
-                                  onClick={() => setEditingBooking(session)}
-                                  className="px-2 py-1 rounded-lg text-[10px] font-bold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 border border-sky-200 dark:border-sky-800 transition-colors flex items-center gap-1 disabled:opacity-60"
-                                  title="Bron ma'lumotlarini tahrirlash"
-                                >
-                                  <Pencil className="w-2.5 h-2.5" />
-                                  <span>Tahrir</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isRowBusy}
                                   onClick={() =>
                                     runRowAction(session.id, 'cancel', () => cancelBooking(session.id))
                                   }
@@ -932,16 +922,20 @@ export default function RegistrationView() {
                               <span>Batafsil</span>
                             </button>
 
-                            {(isActive || isOvertime) && (
+                            {(isActive || isOvertime || isBooking) && (
                               <button
                                 type="button"
                                 disabled={isRowBusy}
                                 onClick={() => {
-                                  setDetailInitialEdit(true);
-                                  setDetailSessionId(session.id);
+                                  if (isBooking) {
+                                    setEditingBooking(session);
+                                  } else {
+                                    setDetailInitialEdit(true);
+                                    setDetailSessionId(session.id);
+                                  }
                                 }}
                                 className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-sky-100 dark:hover:bg-sky-950/60 text-sky-600 dark:text-sky-400 transition-colors disabled:opacity-60"
-                                title="Seansni tahrirlash"
+                                title={isBooking ? "Bron ma'lumotlarini tahrirlash" : "Seansni tahrirlash"}
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
@@ -1000,27 +994,43 @@ export default function RegistrationView() {
       {isRegModalOpen && (
         <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl bg-sky-500 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-sky-500 text-white flex items-center justify-center font-bold text-sm shadow-sm shrink-0">
                   ⚡
                 </span>
-                <div>
-                  <h2 className="font-extrabold text-sm md:text-base text-slate-900 dark:text-white">
+                <div className="min-w-0">
+                  <h2 className="font-extrabold text-sm md:text-base text-slate-900 dark:text-white truncate">
                     Tezkor Qabul Formasi
                   </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                     Yangi seans boshlash yoki oldindan bron qilish
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsRegModalOpen(false)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {matchedClient && (
+                  <span
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border inline-flex items-center gap-1.5 ${
+                      (matchedClient.cancelledCount || 0) > 0
+                        ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <span>Bekor qilgan:</span>
+                    <span className="font-mono font-black">
+                      {matchedClient.cancelledCount || 0} marta
+                    </span>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsRegModalOpen(false)}
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <div className="p-5 overflow-y-auto flex-1">

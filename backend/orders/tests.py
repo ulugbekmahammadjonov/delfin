@@ -140,3 +140,8 @@ class OrderUpdateCrmSyncTests(TestCase):
         self.assertEqual(res_list.status_code, 200)
         ids_and_statuses = [(o['id'], o['status']) for o in res_list.data['data']]
         self.assertIn((self.order.id, 'cancelled'), ids_and_statuses)
+
+        client_data = ClientSerializer(self.client_obj).data
+        self.assertEqual(client_data['cancelled_count'], 1)
+        self.assertEqual(len(client_data['cancelled_dates']), 1)
+        self.assertEqual(client_data['cancelled_dates'][0]['id'], str(self.order.id))

@@ -51,6 +51,8 @@ export function mapBackendClient(c: any): Client {
     registeredDate: c.registered_date || '',
     notes: c.notes || '',
     visitsHistory: Array.isArray(c.visits_history) ? c.visits_history : [],
+    cancelledCount: Number(c.cancelled_count) || 0,
+    cancelledDates: Array.isArray(c.cancelled_dates) ? c.cancelled_dates : [],
   };
 }
 

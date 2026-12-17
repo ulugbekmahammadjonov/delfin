@@ -1,7 +1,7 @@
 import React from 'react';
 import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { AppProvider, AuthProvider, useApp, useAuth } from '@/app/providers';
-import { Header, Sidebar, ReceiptModal, MiniBarModal, ShiftCloseModal, BookingReminderModal } from '@/widgets';
+import { Header, Sidebar, ReceiptModal, MiniBarModal, ShiftCloseModal, BookingReminderModal, AppUpdateModal } from '@/widgets';
 import {
   DashboardPage,
   RegistrationPage,
@@ -120,6 +120,7 @@ export default function App() {
   return (
     <AuthProvider>
       <AppProvider>
+        <AppUpdateModal />
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route

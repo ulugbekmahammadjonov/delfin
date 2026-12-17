@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { Client, ClientVisit } from '@/shared/types';
-import { formatTime24, formatSum } from '@/shared/utils/dateUtils';
+import { formatTime24, formatSum, formatDateDDMMYYYY } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import {
   Users,
@@ -531,17 +531,24 @@ export default function CrmView() {
 
                       {/* Visits Count */}
                       <td className="py-3.5 px-4 text-center">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full font-black text-xs ${
-                            client.visitsCount >= 10
-                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                              : client.visitsCount >= 5
-                              ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
-                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
-                        >
-                          {client.visitsCount} marta
-                        </span>
+                        <div className="flex flex-col items-center gap-1">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full font-black text-xs ${
+                              client.visitsCount >= 10
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                : client.visitsCount >= 5
+                                ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
+                                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
+                          >
+                            {client.visitsCount} marta
+                          </span>
+                          {(client.cancelledCount || 0) > 0 && (
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                              Bekor: {client.cancelledCount} marta
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Total Spent */}
@@ -889,6 +896,43 @@ export default function CrmView() {
                   <p className="text-slate-600 dark:text-slate-400">{detailClient.notes}</p>
                 </div>
               )}
+
+              {/* Cancelled Bookings History */}
+              <div className="p-3.5 rounded-2xl bg-rose-50/40 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/60 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-black text-xs text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Bekor qilingan bronlar</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-black bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                    {detailClient.cancelledCount || 0} marta
+                  </span>
+                </div>
+                {detailClient.cancelledDates && detailClient.cancelledDates.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {detailClient.cancelledDates.map((c) => (
+                      <span
+                        key={c.id}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-mono font-semibold bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/70 text-slate-700 dark:text-slate-200"
+                      >
+                        <span className="text-rose-600 dark:text-rose-400 font-bold">
+                          {formatDateDDMMYYYY(c.date)}
+                          {c.time ? ` ${formatTime24(c.time)}` : ''}
+                        </span>
+                        {c.roomName && (
+                          <span className="text-[10px] font-sans text-slate-400">
+                            • {c.roomName}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Ushbu mijoz bronni bekor qilmagan.
+                  </p>
+                )}
+              </div>
 
               {/* 1 Year Visits History Table */}
               <div className="space-y-2">
