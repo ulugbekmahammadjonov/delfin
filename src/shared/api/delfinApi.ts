@@ -1,4 +1,5 @@
 import { apiRequest, ApiEnvelope } from './httpClient';
+import { formatRoomName } from '@/shared/utils/dateUtils';
 import {
   Client,
   Product,
@@ -50,9 +51,16 @@ export function mapBackendClient(c: any): Client {
     blacklistReason: c.blacklist_reason || null,
     registeredDate: c.registered_date || '',
     notes: c.notes || '',
-    visitsHistory: Array.isArray(c.visits_history) ? c.visits_history : [],
+    visitsHistory: Array.isArray(c.visits_history)
+      ? c.visits_history.map((v: any) => ({ ...v, roomName: formatRoomName(v?.roomName) }))
+      : [],
     cancelledCount: Number(c.cancelled_count) || 0,
-    cancelledDates: Array.isArray(c.cancelled_dates) ? c.cancelled_dates : [],
+    cancelledDates: Array.isArray(c.cancelled_dates)
+      ? c.cancelled_dates.map((cd: any) => ({
+          ...cd,
+          roomName: cd?.roomName ? formatRoomName(cd.roomName) : cd?.roomName,
+        }))
+      : [],
   };
 }
 

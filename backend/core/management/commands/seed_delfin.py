@@ -38,7 +38,7 @@ class Command(BaseCommand):
 
         if not Room.objects.exists():
             Room.objects.create(
-                name='Kichik sauna (7 kishilik)',
+                name='Kichik sauna',
                 capacity=7,
                 status='empty',
                 price=180000,
@@ -46,7 +46,7 @@ class Command(BaseCommand):
                 is_active=True,
             )
             Room.objects.create(
-                name='Katta sauna (30 kishilik)',
+                name='Katta sauna',
                 capacity=30,
                 status='empty',
                 price=320000,

@@ -966,28 +966,11 @@ export default function RegistrationView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <Timer className="w-6 h-6 text-sky-500" />
-            {"Tezkor ro'yxatga olish / Bron qilish"}
-          </h1>
-          {/* <p className="text-xs text-slate-500 dark:text-slate-400">
-            Jonli seanslar, bronlar jadvali va tezkor qabul boshqaruvi
-          </p> */}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setSubmitError(null);
-            setIsRegModalOpen(true);
-          }}
-          className="px-4 py-2.5 rounded-xl font-bold text-xs md:text-sm text-white bg-gradient-to-r from-cyan-600 via-sky-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 shadow-lg shadow-sky-500/25 active:scale-95 transition-all flex items-center gap-2 self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Yangi mijoz qo'shish</span>
-        </button>
+      <div>
+        <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+          <Timer className="w-6 h-6 text-sky-500" />
+          {"Tezkor ro'yxatga olish / Bron qilish"}
+        </h1>
       </div>
 
       {/* Tezkor Qabul Modal */}
@@ -1614,78 +1597,92 @@ export default function RegistrationView() {
 
       {/* Full-width Jonli Seanslar va Mijozlar Jadvali */}
       <div className="space-y-4">
-        {/* Live Room Occupancy Strip */}
-        {rooms.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {rooms.map((room, idx) => {
-              const activeRoomSessions = sessions.filter(
-                (s) =>
-                  doesSessionBelongToRoom(s, room.id, room.name) &&
-                  (s.status === 'active' || s.status === 'overtime')
-              );
-              const hasRoomExclusive = activeRoomSessions.some((s) => s.isExclusive);
-              const roomOcc = hasRoomExclusive
-                ? room.capacity
-                : activeRoomSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
-              const roomRem = Math.max(0, room.capacity - roomOcc);
-              const isFirst = idx % 2 === 0;
-              const isSelected = selectedRoomFilter === room.id;
+        {/* Live Room Occupancy Strip + Add Client Action */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {rooms.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 lg:max-w-2xl">
+              {rooms.map((room, idx) => {
+                const activeRoomSessions = sessions.filter(
+                  (s) =>
+                    doesSessionBelongToRoom(s, room.id, room.name) &&
+                    (s.status === 'active' || s.status === 'overtime')
+                );
+                const hasRoomExclusive = activeRoomSessions.some((s) => s.isExclusive);
+                const roomOcc = hasRoomExclusive
+                  ? room.capacity
+                  : activeRoomSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
+                const roomRem = Math.max(0, room.capacity - roomOcc);
+                const isFirst = idx % 2 === 0;
+                const isSelected = selectedRoomFilter === room.id;
 
-              return (
-                <button
-                  key={room.id}
-                  type="button"
-                  onClick={() => setSelectedRoomFilter(isSelected ? 'all' : room.id)}
-                  className={`p-3 rounded-2xl border flex items-center justify-between shadow-xs text-left transition-all ${
-                    isSelected
-                      ? 'ring-2 ring-sky-500 border-sky-400 bg-sky-50/90 dark:bg-sky-950/50'
-                      : isFirst
-                      ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-sky-300'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={`w-8 h-8 rounded-xl text-white flex items-center justify-center text-sm shadow-xs flex-shrink-0 ${
-                        isFirst ? 'bg-sky-500' : 'bg-indigo-600'
-                      }`}
-                    >
-                      {isFirst ? '🧖‍♂️' : '🏊‍♂️'}
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
-                        {room.name}
-                      </h3>
-                      <span className="text-[10px] text-slate-400">
-                        Sig'imi: {room.capacity} kishi
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex-shrink-0 ml-2">
-                    {hasRoomExclusive ? (
-                      <span className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-500 text-white flex items-center gap-1.5 shadow-xs">
-                        <Lock className="w-3.5 h-3.5" />
-                        {activeRoomSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0)} ta mijoz
-                      </span>
-                    ) : (
-                      <span
-                        className={`inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-extrabold border ${
-                          roomOcc === 0
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
-                            : roomRem > 0
-                            ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border-amber-300 dark:border-amber-700'
-                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+                return (
+                  <button
+                    key={room.id}
+                    type="button"
+                    onClick={() => setSelectedRoomFilter(isSelected ? 'all' : room.id)}
+                    className={`p-3 rounded-2xl border flex items-center justify-between shadow-xs text-left transition-all ${
+                      isSelected
+                        ? 'ring-2 ring-sky-500 border-sky-400 bg-sky-50/90 dark:bg-sky-950/50'
+                        : isFirst
+                        ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-sky-300'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-8 h-8 rounded-xl text-white flex items-center justify-center text-sm shadow-xs flex-shrink-0 ${
+                          isFirst ? 'bg-sky-500' : 'bg-indigo-600'
                         }`}
                       >
-                        {roomOcc} ta mijoz
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
+                        {isFirst ? '🧖‍♂️' : '🏊‍♂️'}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
+                          {room.name}
+                        </h3>
+                        <span className="text-[10px] text-slate-400">
+                          Sig'imi: {room.capacity} kishi
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex-shrink-0 ml-2">
+                      {hasRoomExclusive ? (
+                        <span className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-500 text-white flex items-center gap-1.5 shadow-xs">
+                          <Lock className="w-3.5 h-3.5" />
+                          {activeRoomSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0)} ta mijoz
+                        </span>
+                      ) : (
+                        <span
+                          className={`inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-extrabold border ${
+                            roomOcc === 0
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                              : roomRem > 0
+                              ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                              : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+                          }`}
+                        >
+                          {roomOcc} ta mijoz
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setSubmitError(null);
+              setIsRegModalOpen(true);
+            }}
+            className="px-4 py-2.5 rounded-xl font-bold text-xs md:text-sm text-white bg-gradient-to-r from-cyan-600 via-sky-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 shadow-lg shadow-sky-500/25 active:scale-95 transition-all flex items-center justify-center gap-2 self-start lg:self-center lg:ml-auto shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Yangi mijoz qo'shish</span>
+          </button>
+        </div>
 
         {ordersError && (
           <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2">

@@ -1,6 +1,6 @@
 import { apiRequest, ApiEnvelope } from './httpClient';
 import { Session, PaymentStatus, SessionStatus, SessionExtraCharge } from '@/shared/types';
-import { formatTime24 } from '@/shared/utils/dateUtils';
+import { formatTime24, formatRoomName } from '@/shared/utils/dateUtils';
 
 export interface BackendOrder {
   id: number;
@@ -95,7 +95,7 @@ export function mapBackendOrderToSession(order: BackendOrder): Session {
     phone: order.client_phone || '',
     guestsCount: Number(order.person_count) || 1,
     roomId: order.room !== null && order.room !== undefined ? String(order.room) : undefined,
-    roomName: order.room_name || 'Sauna',
+    roomName: formatRoomName(order.room_name),
     type: order.order_type === 'booking' || status === 'booking' ? 'booking' : 'instant',
     durationHours: Number(order.duration_hours) || 1,
     startTime: startIso,
