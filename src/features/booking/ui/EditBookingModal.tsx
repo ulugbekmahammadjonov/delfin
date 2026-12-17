@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Session, Room, PaymentStatus, PaymentMethod } from '@/shared/types';
+import { Session, Room, PaymentStatus } from '@/shared/types';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import { getCurrentDateString, formatDateDDMMYYYY } from '@/shared/utils/dateUtils';
 import {
@@ -54,7 +54,6 @@ export default function EditBookingModal({
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(booking.paymentStatus || 'deposit');
   const [depositAmount, setDepositAmount] = useState<number>(booking.depositAmount || 0);
   const [totalAmount, setTotalAmount] = useState<number>(booking.totalAmount || 0);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(booking.paymentMethod || 'cash');
   const [notes, setNotes] = useState<string>(booking.notes || '');
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -72,7 +71,6 @@ export default function EditBookingModal({
       setPaymentStatus(booking.paymentStatus || 'deposit');
       setDepositAmount(booking.depositAmount || 0);
       setTotalAmount(booking.totalAmount || 0);
-      setPaymentMethod(booking.paymentMethod || 'cash');
       setNotes(booking.notes || '');
     }
   }, [booking, rooms]);
@@ -109,7 +107,6 @@ export default function EditBookingModal({
         paymentStatus,
         depositAmount: paymentStatus === 'deposit' ? Number(depositAmount) : 0,
         totalAmount: Number(totalAmount),
-        paymentMethod,
         notes: notes.trim(),
       });
       onClose();
@@ -339,33 +336,17 @@ export default function EditBookingModal({
               <span>To'lov va Zalog ma'lumotlari</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <span className="text-[10px] text-slate-400 block mb-1">To'lov holati:</span>
-                <select
-                  value={paymentStatus}
-                  onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
-                  className="w-full p-2 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-semibold cursor-pointer"
-                >
-                  <option value="deposit">Oldindan to'lov (Zalog)</option>
-                  <option value="full">To'liq to'langan</option>
-                  <option value="postpaid">Chiqishda to'lanadi</option>
-                </select>
-              </div>
-
-              <div>
-                <span className="text-[10px] text-slate-400 block mb-1">To'lov usuli:</span>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="w-full p-2 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-semibold cursor-pointer"
-                >
-                  <option value="cash">Naqd pul</option>
-                  <option value="card">Plastik karta</option>
-                  <option value="qr">Click / Payme</option>
-                  <option value="mixed">Aralash to'lov</option>
-                </select>
-              </div>
+            <div>
+              <span className="text-[10px] text-slate-400 block mb-1">To'lov holati:</span>
+              <select
+                value={paymentStatus}
+                onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
+                className="w-full p-2 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-semibold cursor-pointer"
+              >
+                <option value="deposit">Oldindan to'lov (Zalog)</option>
+                <option value="full">To'liq to'langan</option>
+                <option value="postpaid">Chiqishda to'lanadi</option>
+              </select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">

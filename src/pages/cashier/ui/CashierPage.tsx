@@ -40,14 +40,10 @@ export default function CashierView() {
   }, [isAuthenticated, sessions, expenses]);
 
   const fallbackCash = sessions
-    .filter((s) => s.paymentMethod === 'cash' && s.paymentStatus !== 'postpaid')
+    .filter((s) => s.paymentStatus !== 'postpaid')
     .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
-  const fallbackCard = sessions
-    .filter((s) => s.paymentMethod === 'card' && s.paymentStatus !== 'postpaid')
-    .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
-  const fallbackQr = sessions
-    .filter((s) => s.paymentMethod === 'qr' && s.paymentStatus !== 'postpaid')
-    .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
+  const fallbackCard = 0;
+  const fallbackQr = 0;
 
   const cashRevenue = summary ? summary.cash_revenue : fallbackCash;
   const cardRevenue = summary ? summary.card_revenue : fallbackCard;

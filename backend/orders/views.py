@@ -108,7 +108,6 @@ class OrderRegistrationView(APIView):
             discount=discount,
             payment_amount=float(data.get('paid_amount') or 0),
             payment_status=data['payment_status'],
-            payment_method=data.get('payment_method', 'cash'),
             description=data.get('description', ''),
         )
 
@@ -196,9 +195,6 @@ class OrderUpdateView(APIView):
             order.payment_amount = float(data['paid_amount'])
         if 'payment_status' in data:
             order.payment_status = data['payment_status']
-        if 'payment_method' in data:
-            pm = str(data['payment_method']).strip().lower()
-            order.payment_method = 'card' if pm in ('card', 'qr') else 'cash'
         if 'description' in data:
             order.description = str(data['description'])
 
@@ -528,16 +524,10 @@ class OrderDashboardStatsView(APIView):
                 debt_amount += net_total
             elif o.payment_status == 'partial_paid':
                 paid = float(o.payment_amount or 0)
-                if o.payment_method == 'card':
-                    card_amount += paid
-                else:
-                    cash_amount += paid
+                cash_amount += paid
                 debt_amount += max(0.0, net_total - paid)
             else:
-                if o.payment_method == 'card':
-                    card_amount += net_total
-                else:
-                    cash_amount += net_total
+                cash_amount += net_total
 
             if o.is_vip:
                 t_vip += 1

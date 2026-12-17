@@ -42,7 +42,6 @@ class OrderUpdateCrmSyncTests(TestCase):
             discount=0,
             payment_amount=150000,
             payment_status='full_paid',
-            payment_method='cash',
             description='Dastlabki izoh',
         )
 
@@ -59,7 +58,6 @@ class OrderUpdateCrmSyncTests(TestCase):
             'price': 300000,
             'payment_status': 'partial_paid',
             'paid_amount': 100000,
-            'payment_method': 'card',
             'description': 'Yangilangan izoh',
         }
         res = self.api.patch(f'/order/{self.order.id}/update/', payload, format='json')
@@ -70,7 +68,6 @@ class OrderUpdateCrmSyncTests(TestCase):
 
         self.assertEqual(self.order.client_name, 'Alisher Karimov')
         self.assertEqual(self.order.client_phone, '+998909998877')
-        self.assertEqual(self.order.payment_method, 'card')
         self.assertEqual(self.order.status, 'overtime')
 
         # CRM Client fields updated
@@ -88,7 +85,6 @@ class OrderUpdateCrmSyncTests(TestCase):
         self.assertEqual(visit['durationHours'], 2.0)
         self.assertEqual(visit['totalAmount'], 300000)
         self.assertEqual(visit['paymentStatus'], 'deposit')
-        self.assertEqual(visit['paymentMethod'], 'Karta')
         self.assertEqual(visit['notes'], 'Yangilangan izoh')
         self.assertEqual(visit['time'], '14:30')
         self.assertEqual(visit['date'], new_start.date().strftime('%Y-%m-%d'))

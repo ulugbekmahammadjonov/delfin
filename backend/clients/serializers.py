@@ -68,7 +68,6 @@ class ClientSerializer(serializers.ModelSerializer):
                 'durationHours': o.duration_hours,
                 'totalAmount': max(0, (o.price or 0) - (o.discount or 0)),
                 'paymentStatus': 'full' if o.payment_status == 'full_paid' else ('deposit' if o.payment_status == 'partial_paid' else 'debt'),
-                'paymentMethod': 'Karta' if o.payment_method == 'card' else 'Naqd',
                 'notes': o.description or '',
             })
         return result

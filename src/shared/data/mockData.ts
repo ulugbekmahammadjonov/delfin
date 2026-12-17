@@ -38,14 +38,14 @@ export const initialClients: Client[] = [
     registeredDate: '2025-11-10',
     notes: 'Doimiy VIP mijoz. Odatda Kichik saunani yoki Katta saunani do\'stlari bilan buyurtma qiladi.',
     visitsHistory: [
-      { id: 'v1_1', date: '2026-10-24', time: '18:30', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 480000, paymentStatus: 'full', paymentMethod: 'Karta (Uzcard)', notes: 'Ko\'k choy va 2 ta eman venik' },
-      { id: 'v1_2', date: '2026-10-15', time: '19:00', roomName: 'Kichik sauna', guestsCount: 6, durationHours: 2.5, totalAmount: 560000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: 'Meva assorti buyurtma qildi' },
-      { id: 'v1_3', date: '2026-09-28', time: '20:00', roomName: 'Katta sauna', guestsCount: 14, durationHours: 3, totalAmount: 950000, paymentStatus: 'full', paymentMethod: 'Bank o\'tkazmasi', notes: 'Tug\'ilgan kun tadbiri' },
-      { id: 'v1_4', date: '2026-08-14', time: '18:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 2, totalAmount: 380000, paymentStatus: 'full', paymentMethod: 'Karta (Humo)', notes: '' },
-      { id: 'v1_5', date: '2026-07-02', time: '17:30', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 450000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: '' },
-      { id: 'v1_6', date: '2026-05-18', time: '19:30', roomName: 'Katta sauna', guestsCount: 10, durationHours: 2, totalAmount: 620000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: 'Hamkasblar bilan' },
-      { id: 'v1_7', date: '2026-03-22', time: '16:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 1.5, totalAmount: 320000, paymentStatus: 'full', paymentMethod: 'Karta', notes: 'Navro\'z bayrami munosabati bilan' },
-      { id: 'v1_8', date: '2025-12-30', time: '21:00', roomName: 'Katta sauna', guestsCount: 12, durationHours: 3, totalAmount: 890000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: 'Yangi yil arafasi' },
+      { id: 'v1_1', date: '2026-10-24', time: '18:30', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 480000, paymentStatus: 'full', notes: 'Ko\'k choy va 2 ta eman venik' },
+      { id: 'v1_2', date: '2026-10-15', time: '19:00', roomName: 'Kichik sauna', guestsCount: 6, durationHours: 2.5, totalAmount: 560000, paymentStatus: 'full', notes: 'Meva assorti buyurtma qildi' },
+      { id: 'v1_3', date: '2026-09-28', time: '20:00', roomName: 'Katta sauna', guestsCount: 14, durationHours: 3, totalAmount: 950000, paymentStatus: 'full', notes: 'Tug\'ilgan kun tadbiri' },
+      { id: 'v1_4', date: '2026-08-14', time: '18:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 2, totalAmount: 380000, paymentStatus: 'full', notes: '' },
+      { id: 'v1_5', date: '2026-07-02', time: '17:30', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 450000, paymentStatus: 'full', notes: '' },
+      { id: 'v1_6', date: '2026-05-18', time: '19:30', roomName: 'Katta sauna', guestsCount: 10, durationHours: 2, totalAmount: 620000, paymentStatus: 'full', notes: 'Hamkasblar bilan' },
+      { id: 'v1_7', date: '2026-03-22', time: '16:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 1.5, totalAmount: 320000, paymentStatus: 'full', notes: 'Navro\'z bayrami munosabati bilan' },
+      { id: 'v1_8', date: '2025-12-30', time: '21:00', roomName: 'Katta sauna', guestsCount: 12, durationHours: 3, totalAmount: 890000, paymentStatus: 'full', notes: 'Yangi yil arafasi' },
     ],
   },
   {
@@ -63,11 +63,11 @@ export const initialClients: Client[] = [
     registeredDate: '2025-12-05',
     notes: 'Qayin supurgisini xush ko\'radi, issiq parni yaxshi ko\'radi.',
     visitsHistory: [
-      { id: 'v2_1', date: '2026-10-22', time: '17:00', roomName: 'Kichik sauna', guestsCount: 7, durationHours: 2, totalAmount: 490000, paymentStatus: 'full', paymentMethod: 'Karta', notes: '2 ta qayin venik' },
-      { id: 'v2_2', date: '2026-09-19', time: '18:00', roomName: 'Kichik sauna', guestsCount: 6, durationHours: 1.5, totalAmount: 370000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: 'Limonli choy' },
-      { id: 'v2_3', date: '2026-07-25', time: '19:00', roomName: 'Katta sauna', guestsCount: 15, durationHours: 3, totalAmount: 920000, paymentStatus: 'full', paymentMethod: 'Karta', notes: 'Do\'stlar uchrashuvi' },
-      { id: 'v2_4', date: '2026-04-10', time: '16:30', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 430000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: '' },
-      { id: 'v2_5', date: '2026-01-20', time: '18:30', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 2, totalAmount: 390000, paymentStatus: 'full', paymentMethod: 'Karta', notes: 'Qishki mavsum' },
+      { id: 'v2_1', date: '2026-10-22', time: '17:00', roomName: 'Kichik sauna', guestsCount: 7, durationHours: 2, totalAmount: 490000, paymentStatus: 'full', notes: '2 ta qayin venik' },
+      { id: 'v2_2', date: '2026-09-19', time: '18:00', roomName: 'Kichik sauna', guestsCount: 6, durationHours: 1.5, totalAmount: 370000, paymentStatus: 'full', notes: 'Limonli choy' },
+      { id: 'v2_3', date: '2026-07-25', time: '19:00', roomName: 'Katta sauna', guestsCount: 15, durationHours: 3, totalAmount: 920000, paymentStatus: 'full', notes: 'Do\'stlar uchrashuvi' },
+      { id: 'v2_4', date: '2026-04-10', time: '16:30', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 430000, paymentStatus: 'full', notes: '' },
+      { id: 'v2_5', date: '2026-01-20', time: '18:30', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 2, totalAmount: 390000, paymentStatus: 'full', notes: 'Qishki mavsum' },
     ],
   },
   {
@@ -85,10 +85,10 @@ export const initialClients: Client[] = [
     registeredDate: '2026-01-15',
     notes: 'Kechki payt kelishni afzal biladi.',
     visitsHistory: [
-      { id: 'v3_1', date: '2026-10-20', time: '21:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 2, totalAmount: 380000, paymentStatus: 'full', paymentMethod: 'QR (Click)', notes: 'Ko\'k choy' },
-      { id: 'v3_2', date: '2026-09-05', time: '20:30', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 440000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: '' },
-      { id: 'v3_3', date: '2026-06-12', time: '19:00', roomName: 'Katta sauna', guestsCount: 11, durationHours: 2.5, totalAmount: 750000, paymentStatus: 'full', paymentMethod: 'Karta', notes: '' },
-      { id: 'v3_4', date: '2026-03-08', time: '18:00', roomName: 'Kichik sauna', guestsCount: 6, durationHours: 2, totalAmount: 470000, paymentStatus: 'full', paymentMethod: 'QR (Payme)', notes: '' },
+      { id: 'v3_1', date: '2026-10-20', time: '21:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 2, totalAmount: 380000, paymentStatus: 'full', notes: 'Ko\'k choy' },
+      { id: 'v3_2', date: '2026-09-05', time: '20:30', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 440000, paymentStatus: 'full', notes: '' },
+      { id: 'v3_3', date: '2026-06-12', time: '19:00', roomName: 'Katta sauna', guestsCount: 11, durationHours: 2.5, totalAmount: 750000, paymentStatus: 'full', notes: '' },
+      { id: 'v3_4', date: '2026-03-08', time: '18:00', roomName: 'Kichik sauna', guestsCount: 6, durationHours: 2, totalAmount: 470000, paymentStatus: 'full', notes: '' },
     ],
   },
   {
@@ -106,9 +106,9 @@ export const initialClients: Client[] = [
     registeredDate: '2026-02-18',
     notes: 'Sport bilan shug\'ullanadi, musobaqalardan keyin keladi.',
     visitsHistory: [
-      { id: 'v4_1', date: '2026-10-26', time: '14:30', roomName: 'Katta sauna', guestsCount: 16, durationHours: 2.5, totalAmount: 710000, paymentStatus: 'full', paymentMethod: 'Karta', notes: 'Jamoaviy tashrif' },
-      { id: 'v4_2', date: '2026-08-20', time: '18:00', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 430000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: '' },
-      { id: 'v4_3', date: '2026-05-14', time: '17:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 1.5, totalAmount: 310000, paymentStatus: 'full', paymentMethod: 'Karta', notes: '' },
+      { id: 'v4_1', date: '2026-10-26', time: '14:30', roomName: 'Katta sauna', guestsCount: 16, durationHours: 2.5, totalAmount: 710000, paymentStatus: 'full', notes: 'Jamoaviy tashrif' },
+      { id: 'v4_2', date: '2026-08-20', time: '18:00', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 430000, paymentStatus: 'full', notes: '' },
+      { id: 'v4_3', date: '2026-05-14', time: '17:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 1.5, totalAmount: 310000, paymentStatus: 'full', notes: '' },
     ],
   },
   {
@@ -126,9 +126,9 @@ export const initialClients: Client[] = [
     registeredDate: '2026-03-01',
     notes: 'Oxirgi marta 220,000 so\'m hisobdan qarz qolgan. 2 kunda to\'layman degan.',
     visitsHistory: [
-      { id: 'v5_1', date: '2026-10-18', time: '20:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 2, totalAmount: 370000, paymentStatus: 'debt', paymentMethod: 'Nasiya / Qarz', notes: '150,000 to\'langan, 220,000 UZS qarz yozildi' },
-      { id: 'v5_2', date: '2026-09-02', time: '19:00', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 420000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: 'To\'liq yopilgan' },
-      { id: 'v5_3', date: '2026-06-20', time: '18:30', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1.5, totalAmount: 280000, paymentStatus: 'full', paymentMethod: 'Karta', notes: '' },
+      { id: 'v5_1', date: '2026-10-18', time: '20:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 2, totalAmount: 370000, paymentStatus: 'debt', notes: '150,000 to\'langan, 220,000 UZS qarz yozildi' },
+      { id: 'v5_2', date: '2026-09-02', time: '19:00', roomName: 'Kichik sauna', guestsCount: 5, durationHours: 2, totalAmount: 420000, paymentStatus: 'full', notes: 'To\'liq yopilgan' },
+      { id: 'v5_3', date: '2026-06-20', time: '18:30', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1.5, totalAmount: 280000, paymentStatus: 'full', notes: '' },
     ],
   },
   {
@@ -146,8 +146,8 @@ export const initialClients: Client[] = [
     registeredDate: '2026-04-12',
     notes: 'Katta sauna uchun 380,000 so\'m to\'lov to\'lanmagan, telefoniga javob bermayapti.',
     visitsHistory: [
-      { id: 'v6_1', date: '2026-10-14', time: '21:30', roomName: 'Katta sauna', guestsCount: 8, durationHours: 2, totalAmount: 580000, paymentStatus: 'debt', paymentMethod: 'Nasiya / Qarz', notes: '200,000 to\'langan, 380,000 UZS qarz qolgan' },
-      { id: 'v6_2', date: '2026-07-10', time: '19:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 1.5, totalAmount: 320000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: '' },
+      { id: 'v6_1', date: '2026-10-14', time: '21:30', roomName: 'Katta sauna', guestsCount: 8, durationHours: 2, totalAmount: 580000, paymentStatus: 'debt', notes: '200,000 to\'langan, 380,000 UZS qarz qolgan' },
+      { id: 'v6_2', date: '2026-07-10', time: '19:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 1.5, totalAmount: 320000, paymentStatus: 'full', notes: '' },
     ],
   },
   {
@@ -164,9 +164,9 @@ export const initialClients: Client[] = [
     registeredDate: '2026-05-20',
     notes: 'Aynan 8 ta tashrifni bajargan. Navbatdagi (9-chi) tashrif BONUS hisoblanadi.',
     visitsHistory: [
-      { id: 'v7_1', date: '2026-10-26', time: '12:00', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1, totalAmount: 200000, paymentStatus: 'full', paymentMethod: 'QR (Payme)', notes: '' },
-      { id: 'v7_2', date: '2026-09-14', time: '16:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 2, totalAmount: 380000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: '' },
-      { id: 'v7_3', date: '2026-07-04', time: '15:30', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1.5, totalAmount: 270000, paymentStatus: 'full', paymentMethod: 'Karta', notes: '' },
+      { id: 'v7_1', date: '2026-10-26', time: '12:00', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1, totalAmount: 200000, paymentStatus: 'full', notes: '' },
+      { id: 'v7_2', date: '2026-09-14', time: '16:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 2, totalAmount: 380000, paymentStatus: 'full', notes: '' },
+      { id: 'v7_3', date: '2026-07-04', time: '15:30', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1.5, totalAmount: 270000, paymentStatus: 'full', notes: '' },
     ],
   },
   {
@@ -184,9 +184,9 @@ export const initialClients: Client[] = [
     registeredDate: '2026-06-10',
     notes: 'Dam olish kunlari keladi.',
     visitsHistory: [
-      { id: 'v8_1', date: '2026-09-30', time: '18:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 1.5, totalAmount: 310000, paymentStatus: 'full', paymentMethod: 'Karta', notes: '' },
-      { id: 'v8_2', date: '2026-07-18', time: '17:00', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1.5, totalAmount: 270000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: '' },
-      { id: 'v8_3', date: '2026-06-10', time: '19:30', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1.5, totalAmount: 270000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: 'Birinchi tashrif' },
+      { id: 'v8_1', date: '2026-09-30', time: '18:00', roomName: 'Kichik sauna', guestsCount: 4, durationHours: 1.5, totalAmount: 310000, paymentStatus: 'full', notes: '' },
+      { id: 'v8_2', date: '2026-07-18', time: '17:00', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1.5, totalAmount: 270000, paymentStatus: 'full', notes: '' },
+      { id: 'v8_3', date: '2026-06-10', time: '19:30', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1.5, totalAmount: 270000, paymentStatus: 'full', notes: 'Birinchi tashrif' },
     ],
   },
   {
@@ -204,8 +204,8 @@ export const initialClients: Client[] = [
     registeredDate: '2026-01-08',
     notes: 'Qat\'iy taqiqda! Kirishi mumkin emas.',
     visitsHistory: [
-      { id: 'v9_1', date: '2026-08-15', time: '23:00', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1, totalAmount: 180000, paymentStatus: 'debt', paymentMethod: 'To\'lanmagan', notes: 'Mebelga zarar va janjal bilan yakunlangan' },
-      { id: 'v9_2', date: '2026-01-08', time: '20:00', roomName: 'Kichik sauna', guestsCount: 2, durationHours: 1, totalAmount: 200000, paymentStatus: 'full', paymentMethod: 'Naqd', notes: '' },
+      { id: 'v9_1', date: '2026-08-15', time: '23:00', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1, totalAmount: 180000, paymentStatus: 'debt', notes: 'Mebelga zarar va janjal bilan yakunlangan' },
+      { id: 'v9_2', date: '2026-01-08', time: '20:00', roomName: 'Kichik sauna', guestsCount: 2, durationHours: 1, totalAmount: 200000, paymentStatus: 'full', notes: '' },
     ],
   },
   {
@@ -223,7 +223,7 @@ export const initialClients: Client[] = [
     registeredDate: '2026-07-22',
     notes: 'Qora ro\'yxatda va 150,000 UZS qarzi bor.',
     visitsHistory: [
-      { id: 'v10_1', date: '2026-07-22', time: '22:00', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1.5, totalAmount: 330000, paymentStatus: 'debt', paymentMethod: 'Nasiya / Qarz', notes: '180,000 to\'lab, 150,000 qarz qoldirib qochgan' },
+      { id: 'v10_1', date: '2026-07-22', time: '22:00', roomName: 'Kichik sauna', guestsCount: 3, durationHours: 1.5, totalAmount: 330000, paymentStatus: 'debt', notes: '180,000 to\'lab, 150,000 qarz qoldirib qochgan' },
     ],
   },
 ];
@@ -267,7 +267,6 @@ export const getFreshSessions = (): Session[] => {
       totalAmount: 510000,
       paymentStatus: 'deposit',
       depositAmount: 200000,
-      paymentMethod: 'cash',
       notes: 'Venik issiq suvda 10 daqiqa dimlansin. Faqat erkaklar guruhi.',
       status: 'overtime',
       bookingDate: null,
@@ -294,7 +293,6 @@ export const getFreshSessions = (): Session[] => {
       totalAmount: 710000,
       paymentStatus: 'deposit',
       depositAmount: 300000,
-      paymentMethod: 'card',
       notes: 'Doimiy mijoz (18 kishilik guruh, erkaklar). Oldindan zalog qabul qilingan.',
       status: 'booking',
       bookingDate: 'Bugun',
@@ -320,7 +318,6 @@ export const getFreshSessions = (): Session[] => {
       totalAmount: 290000,
       paymentStatus: 'full',
       depositAmount: 290000,
-      paymentMethod: 'cash',
       notes: "To'liq to'langan, barcha erkaklar xizmatdan mamnun.",
       status: 'completed',
       bookingDate: null,

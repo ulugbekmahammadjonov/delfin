@@ -39,10 +39,7 @@ def _compute_today_cashier_summary():
             if o.payment_status == 'partial_paid' and o.payment_amount > 0
             else max(0.0, float(o.price or 0) - float(o.discount or 0))
         )
-        if o.payment_method == 'card':
-            card_rev += amount
-        else:
-            cash_rev += amount
+        cash_rev += amount
 
     today_expenses = Expense.objects.filter(created_at__date=today)
     total_exp = sum(float(e.amount or 0) for e in today_expenses)

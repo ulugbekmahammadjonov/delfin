@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '@/app/providers/AppContext';
-import { Client, Session, PaymentStatus, PaymentMethod, SessionType } from '@/shared/types';
+import { Client, Session, PaymentStatus, SessionType } from '@/shared/types';
 import { formatTime24, formatSum, getCurrentDateString, formatDateDDMMYYYY, formatBookingDateRelative } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import { EditBookingModal } from '@/features/booking';
@@ -69,7 +69,6 @@ export default function RegistrationView() {
   const [customPrice, setCustomPrice] = useState<string>('');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('full');
   const [depositAmount, setDepositAmount] = useState<string>('100000');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [notes, setNotes] = useState<string>('');
   const [isBonusSession, setIsBonusSession] = useState<boolean>(false);
   const [showBonusModal, setShowBonusModal] = useState<boolean>(false);
@@ -372,7 +371,6 @@ export default function RegistrationView() {
         totalAmount: finalPrice,
         paymentStatus: isFullyFreeBonus ? 'full' : paymentStatus,
         depositAmount: paymentStatus === 'deposit' ? Number(depositAmount) : 0,
-        paymentMethod: isFullyFreeBonus ? 'cash' : paymentMethod,
         notes: noteParts.join(' '),
         bookingDate: visitType === 'booking' ? bookingDate : null,
         bookingTime: visitType === 'booking' ? bookingTime : null,
@@ -1457,7 +1455,7 @@ export default function RegistrationView() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
               <div>
                 <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   {"To'lov holati"}
@@ -1470,22 +1468,6 @@ export default function RegistrationView() {
                   <option value="full">{"To'liq to'landi"}</option>
                   <option value="deposit">{"Oldindan to'lov (Zalog)"}</option>
                   <option value="postpaid">{"Chiqishda to'lanadi"}</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                  {"To'lov usuli"}
-                </label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
-                >
-                  <option value="cash">Naqd pul</option>
-                  <option value="card">Plastik karta</option>
-                  <option value="qr">Click / Payme</option>
-                  <option value="mixed">Aralash to'lov</option>
                 </select>
               </div>
 

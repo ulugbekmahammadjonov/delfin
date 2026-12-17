@@ -487,10 +487,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : sessionData.paymentStatus === 'deposit'
           ? 'partial_paid'
           : 'not_paid';
-      const backendPaymentMethod: 'cash' | 'card' =
-        sessionData.paymentMethod === 'card' || sessionData.paymentMethod === 'qr'
-          ? 'card'
-          : 'cash';
       const paidAmount =
         sessionData.paymentStatus === 'full'
           ? Number(sessionData.totalAmount) || 0
@@ -517,7 +513,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : null,
         discount: Math.max(0, Math.round(Number(sessionData.discount) || 0)),
         payment_status: backendPaymentStatus,
-        payment_method: backendPaymentMethod,
         paid_amount: paidAmount,
         description: sessionData.notes || '',
       });
@@ -554,7 +549,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       totalAmount: sessionData.totalAmount || 0,
       paymentStatus: sessionData.paymentStatus || 'postpaid',
       depositAmount: sessionData.depositAmount || 0,
-      paymentMethod: sessionData.paymentMethod || 'cash',
       notes: sessionData.notes || '',
       status: sessionData.type === 'instant' ? 'active' : 'booking',
       bookingDate: sessionData.bookingDate || null,
@@ -1078,9 +1072,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ? 'partial_paid'
               : 'not_paid';
         }
-        if (updates.paymentMethod !== undefined) {
-          payload.payment_method = updates.paymentMethod === 'card' || updates.paymentMethod === 'qr' ? 'card' : 'cash';
-        }
         if (updates.startTime) {
           payload.start_datetime = updates.startTime;
         } else if (updates.bookingDate || updates.bookingTime) {
@@ -1154,10 +1145,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                       : updatedSession.paymentStatus === 'deposit'
                       ? ('deposit' as const)
                       : ('debt' as const),
-                  paymentMethod:
-                    updatedSession.paymentMethod === 'card' || updatedSession.paymentMethod === 'qr'
-                      ? 'Karta'
-                      : 'Naqd',
                   notes: updatedSession.notes ?? v.notes,
                 }
               : v
