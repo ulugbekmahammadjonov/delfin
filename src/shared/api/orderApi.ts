@@ -30,7 +30,6 @@ export interface BackendOrder {
   discount?: number;
   payment_amount?: number;
   payment_status?: string;
-  payment_method?: string;
   description?: string;
   client?: number | null;
   room?: number | null;
@@ -116,7 +115,6 @@ export function mapBackendOrderToSession(order: BackendOrder): Session {
     totalAmount,
     paymentStatus: mapPaymentStatus(order.payment_status),
     depositAmount: Number(order.payment_amount) || 0,
-    paymentMethod: order.payment_method === 'card' ? 'card' : 'cash',
     notes: order.description || '',
     status,
     bookingDate: status === 'booking' ? formatBookingDateLabel(startIso) : null,
@@ -138,7 +136,6 @@ export interface OrderRegistrationPayload {
   custom_price: number | null;
   discount: number;
   payment_status: 'not_paid' | 'partial_paid' | 'full_paid';
-  payment_method: 'cash' | 'card';
   paid_amount: number;
   description: string;
 }

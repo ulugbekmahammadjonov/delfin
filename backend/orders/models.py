@@ -20,10 +20,6 @@ class Order(models.Model):
         ('partial_paid', 'Partial Paid'),
         ('full_paid', 'Full Paid'),
     )
-    PAYMENT_METHOD_CHOICES = (
-        ('cash', 'Cash'),
-        ('card', 'Card'),
-    )
 
     client = models.ForeignKey(Client, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
     client_name = models.CharField(max_length=150)
@@ -47,7 +43,6 @@ class Order(models.Model):
     discount = models.PositiveIntegerField(default=0)
     payment_amount = models.FloatField(default=0)
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='not_paid')
-    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default='cash')
     description = models.TextField(blank=True, default='')
 
     created_at = models.DateTimeField(auto_now_add=True)

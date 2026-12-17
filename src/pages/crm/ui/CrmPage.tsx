@@ -954,7 +954,6 @@ export default function CrmView() {
                           <th className="py-2.5 px-3 text-center">Mehmon</th>
                           <th className="py-2.5 px-3">Davomiyligi</th>
                           <th className="py-2.5 px-3">Summa</th>
-                          <th className="py-2.5 px-3">To'lov usuli</th>
                           <th className="py-2.5 px-3">Holat</th>
                           <th className="py-2.5 px-3">Izoh</th>
                         </tr>
@@ -962,7 +961,7 @@ export default function CrmView() {
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
                         {(!detailClient.visitsHistory || detailClient.visitsHistory.length === 0) ? (
                           <tr>
-                            <td colSpan={8} className="py-6 text-center text-slate-400">
+                            <td colSpan={7} className="py-6 text-center text-slate-400">
                               Tashriflar tarixi topilmadi.
                             </td>
                           </tr>
@@ -978,9 +977,6 @@ export default function CrmView() {
                               <td className="py-2.5 px-3 whitespace-nowrap">{visit.durationHours} soat</td>
                               <td className="py-2.5 px-3 font-mono font-bold whitespace-nowrap">
                                 {formatSum(visit.totalAmount)} UZS
-                              </td>
-                              <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                                {visit.paymentMethod}
                               </td>
                               <td className="py-2.5 px-3 whitespace-nowrap">
                                 <span

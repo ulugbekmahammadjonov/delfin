@@ -107,12 +107,6 @@ export default function ReceiptModal() {
               <span>JAMI TO'LOV:</span>
               <span>{formatSum(session.totalAmount)} UZS</span>
             </div>
-            <div className="flex justify-between text-[11px] text-slate-500">
-              <span>To'lov usuli:</span>
-              <span className="uppercase font-semibold">
-                {session.paymentMethod === 'cash' ? 'Naqd pul' : session.paymentMethod === 'card' ? 'Plastik karta' : 'Click / Payme'}
-              </span>
-            </div>
             <div className="flex justify-between text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
               <span>Holat:</span>
               <span>TO'LANDI (YOPILDI)</span>

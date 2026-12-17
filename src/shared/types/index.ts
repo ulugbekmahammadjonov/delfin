@@ -31,7 +31,6 @@ export interface ClientVisit {
   durationHours: number;
   totalAmount: number;
   paymentStatus: 'full' | 'deposit' | 'debt';
-  paymentMethod: string;
   notes?: string;
 }
 
@@ -90,7 +89,6 @@ export interface SessionExtraCharge {
 export type SessionType = 'instant' | 'booking';
 export type SessionStatus = 'active' | 'overtime' | 'booking' | 'completed' | 'cancelled';
 export type PaymentStatus = 'full' | 'deposit' | 'postpaid';
-export type PaymentMethod = 'cash' | 'card' | 'qr' | 'mixed';
 
 export interface Session {
   id: string;
@@ -115,7 +113,6 @@ export interface Session {
   totalAmount: number;
   paymentStatus: PaymentStatus;
   depositAmount?: number;
-  paymentMethod: PaymentMethod;
   notes?: string;
   status: SessionStatus;
   bookingDate?: string | null;

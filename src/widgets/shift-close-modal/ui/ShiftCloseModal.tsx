@@ -13,16 +13,11 @@ export default function ShiftCloseModal() {
   if (!isShiftModalOpen) return null;
 
   const cashTotal = sessions
-    .filter((s) => s.paymentMethod === 'cash' && s.paymentStatus !== 'postpaid')
+    .filter((s) => s.paymentStatus !== 'postpaid')
     .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
 
-  const cardTotal = sessions
-    .filter((s) => s.paymentMethod === 'card' && s.paymentStatus !== 'postpaid')
-    .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
-
-  const qrTotal = sessions
-    .filter((s) => s.paymentMethod === 'qr' && s.paymentStatus !== 'postpaid')
-    .reduce((acc, s) => acc + (s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : (s.totalAmount || 0)), 0);
+  const cardTotal = 0;
+  const qrTotal = 0;
 
   const totalIncome = cashTotal + cardTotal + qrTotal;
   const totalExpensesSum = expenses.reduce((acc, e) => acc + e.amount, 0);

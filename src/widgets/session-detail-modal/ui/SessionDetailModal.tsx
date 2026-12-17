@@ -15,7 +15,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useApp } from '@/app/providers/AppContext';
-import { PaymentStatus, PaymentMethod } from '@/shared/types';
+import { PaymentStatus } from '@/shared/types';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import {
   formatSum,
@@ -58,7 +58,6 @@ export default function SessionDetailModal({
   const [editTotalAmount, setEditTotalAmount] = useState<number>(0);
   const [editPaymentStatus, setEditPaymentStatus] = useState<PaymentStatus>('full');
   const [editDepositAmount, setEditDepositAmount] = useState<number>(0);
-  const [editPaymentMethod, setEditPaymentMethod] = useState<PaymentMethod>('cash');
   const [editNotes, setEditNotes] = useState('');
   const [isEditSaving, setIsEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -119,7 +118,6 @@ export default function SessionDetailModal({
       setEditTotalAmount(Math.round(session.totalAmount || 0));
       setEditPaymentStatus(session.paymentStatus || 'full');
       setEditDepositAmount(Math.round(session.depositAmount || 0));
-      setEditPaymentMethod(session.paymentMethod || 'cash');
       setEditNotes(session.notes || '');
       setIsEditing(true);
     } else {
@@ -186,7 +184,6 @@ export default function SessionDetailModal({
             : editPaymentStatus === 'deposit'
             ? Number(editDepositAmount) || 0
             : 0,
-        paymentMethod: editPaymentMethod,
         notes: editNotes.trim(),
       });
       if (initialEdit) {
@@ -449,7 +446,7 @@ export default function SessionDetailModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                     Asosiy to'lov summasi (UZS)
@@ -472,21 +469,6 @@ export default function SessionDetailModal({
                     <option value="full">To'liq to'landi</option>
                     <option value="deposit">Oldindan to'lov (Zalog)</option>
                     <option value="postpaid">Chiqishda to'lanadi</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    To'lov usuli
-                  </label>
-                  <select
-                    value={editPaymentMethod}
-                    onChange={(e) => setEditPaymentMethod(e.target.value as PaymentMethod)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
-                  >
-                    <option value="cash">Naqd pul</option>
-                    <option value="card">Plastik karta</option>
-                    <option value="qr">Click / Payme</option>
-                    <option value="mixed">Aralash to'lov</option>
                   </select>
                 </div>
               </div>

@@ -44,7 +44,6 @@ class OrderListSerializer(serializers.ModelSerializer):
             'discount',
             'payment_amount',
             'payment_status',
-            'payment_method',
             'description',
             'client',
             'room',
@@ -136,7 +135,6 @@ class QuickRegistrationSerializer(serializers.Serializer):
     custom_price = serializers.FloatField(required=False, allow_null=True, default=None)
     discount = serializers.IntegerField(min_value=0, default=0)
     payment_status = serializers.ChoiceField(choices=['not_paid', 'partial_paid', 'full_paid'])
-    payment_method = serializers.ChoiceField(choices=['cash', 'card'], default='cash')
     paid_amount = serializers.FloatField(default=0)
     description = serializers.CharField(required=False, allow_blank=True, default='')
 
