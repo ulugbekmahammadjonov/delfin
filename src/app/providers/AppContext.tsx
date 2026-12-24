@@ -306,6 +306,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const saved = loadLocal<string[]>('reminded_bookings', []);
     return new Set(Array.isArray(saved) ? saved : []);
   });
+  const [snoozedBookings, setSnoozedBookings] = useState<Record<string, number>>(() => {
+    const saved = loadLocal<Record<string, number>>('snoozed_bookings', {});
+    return saved && typeof saved === 'object' ? saved : {};
+  });
+  const [activeSessionEndingReminder, setActiveSessionEndingReminder] = useState<Session | null>(null);
+  const [acknowledgedEndingIds, setAcknowledgedEndingIds] = useState<Set<string>>(() => {
+    const saved = loadLocal<string[]>('ack_ending_sessions', []);
+    return new Set(Array.isArray(saved) ? saved : []);
+  });
+  const [snoozedEndingSessions, setSnoozedEndingSessions] = useState<Record<string, number>>(() => {
+    const saved = loadLocal<Record<string, number>>('snoozed_ending_sessions', {});
+    return saved && typeof saved === 'object' ? saved : {};
+  });
   const [isShiftModalOpen, setIsShiftModalOpen] = useState<boolean>(false);
   const [quickRegPrefill, setQuickRegPrefill] = useState<any>(null);
 
@@ -348,32 +361,103 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               addLog(`DIQQAT: "${s.clientName}" (${s.roomName}) seans vaqti tugadi va overtime boshlandi!`);
             }
           }
-        } else if (
-          isAuthenticated &&
-          s.status === 'booking' &&
-          !remindedBookingIds.has(s.id)
-        ) {
-          const startMs = s.startTime
-            ? new Date(s.startTime).getTime()
-            : new Date(buildBookingIso(s.bookingDate, s.bookingTime)).getTime();
-          if (!isNaN(startMs)) {
-            const diffToStart = startMs - now;
-            if (diffToStart > 0 && diffToStart <= 30 * 60 * 1000) {
-              soundManager.playOvertimeDing();
-              setRemindedBookingIds((prev) => {
-                const next = new Set(prev).add(s.id);
-                saveLocal('reminded_bookings', Array.from(next));
-                return next;
-              });
-              setActiveBookingReminder((prev) => prev || s);
-            }
-          }
         }
       });
+
+      // Check booking reminders (30 min before arrival, repeats every 5 min until "Ogohlantirdim")
+      let bookingReminderOpen = false;
+      if (activeBookingReminder) {
+        const stillBooking = sessions.find(
+          (s) => s.id === activeBookingReminder.id && s.status === 'booking'
+        );
+        if (!stillBooking) {
+          setActiveBookingReminder(null);
+        } else {
+          bookingReminderOpen = true;
+          if (stillBooking !== activeBookingReminder) {
+            setActiveBookingReminder(stillBooking);
+          }
+        }
+      } else if (!activeSessionEndingReminder) {
+        const dueBookings = sessions
+          .filter((s) => {
+            if (s.status !== 'booking') return false;
+            if (remindedBookingIds.has(s.id)) return false;
+            const snoozeUntil = snoozedBookings[s.id] || 0;
+            if (now < snoozeUntil) return false;
+            const startMs = s.startTime
+              ? new Date(s.startTime).getTime()
+              : new Date(buildBookingIso(s.bookingDate, s.bookingTime)).getTime();
+            if (isNaN(startMs)) return false;
+            const diffToStart = startMs - now;
+            return diffToStart > -30 * 60 * 1000 && diffToStart <= 30 * 60 * 1000;
+          })
+          .sort((a, b) => {
+            const aMs = a.startTime
+              ? new Date(a.startTime).getTime()
+              : new Date(buildBookingIso(a.bookingDate, a.bookingTime)).getTime();
+            const bMs = b.startTime
+              ? new Date(b.startTime).getTime()
+              : new Date(buildBookingIso(b.bookingDate, b.bookingTime)).getTime();
+            return aMs - bMs;
+          });
+
+        if (dueBookings.length > 0) {
+          soundManager.playOvertimeDing();
+          setActiveBookingReminder(dueBookings[0]);
+          bookingReminderOpen = true;
+        }
+      }
+
+      // Check active session ending reminders (15 min before end, repeats every 5 min until confirmed)
+      if (activeSessionEndingReminder) {
+        const stillActive = sessions.find(
+          (s) =>
+            s.id === activeSessionEndingReminder.id &&
+            (s.status === 'active' || s.status === 'overtime')
+        );
+        const endMs = stillActive?.endTime ? new Date(stillActive.endTime).getTime() : NaN;
+        if (!stillActive || isNaN(endMs) || endMs - now > 15 * 60 * 1000) {
+          setActiveSessionEndingReminder(null);
+        } else if (stillActive !== activeSessionEndingReminder) {
+          setActiveSessionEndingReminder(stillActive);
+        }
+      } else if (!bookingReminderOpen) {
+        const dueEnding = sessions
+          .filter((s) => {
+            if (s.status !== 'active' && s.status !== 'overtime') return false;
+            if (!s.endTime) return false;
+            if (acknowledgedEndingIds.has(s.id)) return false;
+            const snoozeUntil = snoozedEndingSessions[s.id] || 0;
+            if (now < snoozeUntil) return false;
+            const endMs = new Date(s.endTime).getTime();
+            if (isNaN(endMs)) return false;
+            return endMs - now <= 15 * 60 * 1000;
+          })
+          .sort((a, b) => {
+            const aMs = a.endTime ? new Date(a.endTime).getTime() : Infinity;
+            const bMs = b.endTime ? new Date(b.endTime).getTime() : Infinity;
+            return aMs - bMs;
+          });
+
+        if (dueEnding.length > 0) {
+          soundManager.playOvertimeDing();
+          setActiveSessionEndingReminder(dueEnding[0]);
+        }
+      }
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [sessions, alertedOvertimeIds, remindedBookingIds, isAuthenticated]);
+  }, [
+    sessions,
+    alertedOvertimeIds,
+    remindedBookingIds,
+    snoozedBookings,
+    activeBookingReminder,
+    acknowledgedEndingIds,
+    snoozedEndingSessions,
+    activeSessionEndingReminder,
+  ]);
 
   const addLog = (actionText: string) => {
     const nowTime = formatTime24(new Date());
@@ -709,7 +793,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => {});
   }, [isAuthenticated, refreshRooms, refreshOrders]);
 
+  const clearEndingReminderState = (sessionId: string) => {
+    setAcknowledgedEndingIds((prev) => {
+      if (!prev.has(sessionId)) return prev;
+      const next = new Set(prev);
+      next.delete(sessionId);
+      saveLocal('ack_ending_sessions', Array.from(next));
+      return next;
+    });
+    setSnoozedEndingSessions((prev) => {
+      if (!(sessionId in prev)) return prev;
+      const next = { ...prev };
+      delete next[sessionId];
+      saveLocal('snoozed_ending_sessions', next);
+      return next;
+    });
+  };
+
   const extendSessionTime = async (sessionId: string, extraMinutes: number) => {
+    clearEndingReminderState(sessionId);
     const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
     if (isServerOrder) {
       setOrdersError(null);
@@ -1090,6 +1192,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           payload.start_datetime = updates.startTime;
         } else if (updates.bookingDate || updates.bookingTime) {
           payload.booking_datetime = buildBookingIso(updates.bookingDate, updates.bookingTime);
+        }
+        if (updates.startTime || updates.bookingDate || updates.bookingTime) {
+          setRemindedBookingIds((prev) => {
+            if (!prev.has(sessionId)) return prev;
+            const next = new Set(prev);
+            next.delete(sessionId);
+            saveLocal('reminded_bookings', Array.from(next));
+            return next;
+          });
+          setSnoozedBookings((prev) => {
+            if (!(sessionId in prev)) return prev;
+            const next = { ...prev };
+            delete next[sessionId];
+            saveLocal('snoozed_bookings', next);
+            return next;
+          });
+        }
+        if (
+          updates.startTime ||
+          updates.endTime ||
+          updates.durationHours !== undefined
+        ) {
+          clearEndingReminderState(sessionId);
         }
         await orderApi.update(sessionId, payload);
         await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
@@ -1583,13 +1708,66 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         activeBarOrderSession,
         setActiveBarOrderSession,
         activeBookingReminder,
-        dismissBookingReminder: (calledClient?: boolean) => {
-          if (calledClient && activeBookingReminder) {
-            addLog(
-              `Bron eslatmasi: "${activeBookingReminder.clientName}" (${activeBookingReminder.phone}) ga qo'ng'iroq qilindi.`
-            );
+        dismissBookingReminder: (confirmed?: boolean) => {
+          if (activeBookingReminder) {
+            const id = activeBookingReminder.id;
+            if (confirmed) {
+              setRemindedBookingIds((prev) => {
+                const next = new Set(prev).add(id);
+                saveLocal('reminded_bookings', Array.from(next));
+                return next;
+              });
+              setSnoozedBookings((prev) => {
+                if (!(id in prev)) return prev;
+                const next = { ...prev };
+                delete next[id];
+                saveLocal('snoozed_bookings', next);
+                return next;
+              });
+              addLog(
+                `Bron eslatmasi: "${activeBookingReminder.clientName}" (${activeBookingReminder.phone}) ogohlantirildi.`
+              );
+            } else {
+              const nextTime = Date.now() + 5 * 60 * 1000;
+              setSnoozedBookings((prev) => {
+                const next = { ...prev, [id]: nextTime };
+                saveLocal('snoozed_bookings', next);
+                return next;
+              });
+            }
           }
           setActiveBookingReminder(null);
+        },
+        activeSessionEndingReminder,
+        dismissSessionEndingReminder: (confirmed?: boolean) => {
+          if (activeSessionEndingReminder) {
+            const id = activeSessionEndingReminder.id;
+            if (confirmed) {
+              setAcknowledgedEndingIds((prev) => {
+                const next = new Set(prev).add(id);
+                saveLocal('ack_ending_sessions', Array.from(next));
+                return next;
+              });
+              setSnoozedEndingSessions((prev) => {
+                if (!(id in prev)) return prev;
+                const next = { ...prev };
+                delete next[id];
+                saveLocal('snoozed_ending_sessions', next);
+                return next;
+              });
+              addLog(
+                `Seans yakunlanishi eslatmasi tasdiqlandi: "${activeSessionEndingReminder.clientName}" (${activeSessionEndingReminder.roomName}).`
+              );
+            } else {
+              const nextTime = Date.now() + 5 * 60 * 1000;
+              setSnoozedEndingSessions((prev) => {
+                const next = { ...prev, [id]: nextTime };
+                saveLocal('snoozed_ending_sessions', next);
+                return next;
+              });
+            }
+          }
+          setActiveSessionEndingReminder(null);
         },
         isShiftModalOpen,
         setIsShiftModalOpen,

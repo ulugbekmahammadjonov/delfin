@@ -256,6 +256,8 @@ export interface AppContextType {
   setActiveBarOrderSession: (session: Session | null) => void;
   activeBookingReminder: Session | null;
   dismissBookingReminder: (calledClient?: boolean) => void;
+  activeSessionEndingReminder: Session | null;
+  dismissSessionEndingReminder: (confirmed?: boolean) => void;
   isShiftModalOpen: boolean;
   setIsShiftModalOpen: (open: boolean) => void;
   quickRegPrefill: any;

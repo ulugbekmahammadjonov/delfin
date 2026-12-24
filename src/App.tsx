@@ -1,7 +1,7 @@
 import React from 'react';
 import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { AppProvider, AuthProvider, useApp, useAuth } from '@/app/providers';
-import { Header, Sidebar, ReceiptModal, MiniBarModal, ShiftCloseModal, BookingReminderModal, AppUpdateModal } from '@/widgets';
+import { Header, Sidebar, ReceiptModal, MiniBarModal, ShiftCloseModal, BookingReminderModal, SessionEndingReminderModal, AppUpdateModal } from '@/widgets';
 import {
   DashboardPage,
   RegistrationPage,
@@ -112,6 +112,7 @@ function MainLayout() {
       <MiniBarModal />
       <ShiftCloseModal />
       <BookingReminderModal />
+      <SessionEndingReminderModal />
     </div>
   );
 }
