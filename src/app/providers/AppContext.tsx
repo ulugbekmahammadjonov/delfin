@@ -732,13 +732,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const currentEnd = s.endTime ? new Date(s.endTime).getTime() : Date.now();
         const newEndTime = new Date(currentEnd + extraMinutes * 60000).toISOString();
         const extraHours = extraMinutes / 60;
-        const addedCost = Math.round(tariffs.hour1 * extraHours * Math.max(1, s.guestsCount || 1));
+        const room = rooms.find((r) => r.id === s.roomId);
+        const billingGuests =
+          s.isExclusive && room
+            ? Math.max(s.guestsCount || 1, room.capacity)
+            : Math.max(1, s.guestsCount || 1);
+        const perPersonCost = Math.round(tariffs.hour1 * extraHours);
+        const addedCost = perPersonCost * billingGuests;
+        const newCharge = {
+          id: 'ch_' + Date.now(),
+          chargeType: 'extra_time' as const,
+          title: `+${extraMinutes} daq qo'shimcha vaqt (${billingGuests} kishi × ${formatSum(perPersonCost)})`,
+          amount: addedCost,
+          createdAt: new Date().toISOString(),
+        };
 
         return {
           ...s,
           endTime: newEndTime,
           durationHours: s.durationHours + extraHours,
           extraDebt: (s.extraDebt || 0) + addedCost,
+          extraCharges: [...(s.extraCharges || []), newCharge],
           status: 'active' as const,
         };
       })

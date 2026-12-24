@@ -6,7 +6,6 @@ import {
   DollarSign,
   PlusCircle,
   CheckCircle2,
-  AlertTriangle,
   Loader2,
   User,
   Phone,
@@ -41,7 +40,6 @@ export default function SessionDetailModal({
     clients,
     addSessionCharge,
     paySessionDebt,
-    finishSession,
     updateSession,
   } = useApp();
 
@@ -244,25 +242,6 @@ export default function SessionDetailModal({
       setIsPaying(false);
     }
   };
-
-  const handleFinishWithPayment = async (leaveAllDebt: boolean) => {
-    setIsPaying(true);
-    setPayError(null);
-    try {
-      if (leaveAllDebt) {
-        await finishSession(session.id, true, 0);
-      } else {
-        await finishSession(session.id, false, payInput);
-      }
-      onClose();
-    } catch (err) {
-      setPayError(err instanceof Error ? err.message : "Seansni yakunlashda xatolik");
-    } finally {
-      setIsPaying(false);
-    }
-  };
-
-  const remainingAfterPay = Math.max(0, currentDebt - (Number(payInput) || 0));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto">
@@ -679,8 +658,8 @@ export default function SessionDetailModal({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div className="sm:col-span-8">
                   <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                     Mijoz to'layotgan summa (UZS)
                   </label>
@@ -690,7 +669,7 @@ export default function SessionDetailModal({
                       value={payInput || ''}
                       onValueChange={(num) => setPayInput(num)}
                       placeholder={formatSum(currentDebt)}
-                      className="w-full px-3 py-2 pr-12 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 font-mono font-black text-sm text-emerald-700 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      className="w-full px-3 py-2.5 pr-12 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 font-mono font-black text-sm text-emerald-700 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-slate-400">
                       UZS
@@ -698,60 +677,17 @@ export default function SessionDetailModal({
                   </div>
                 </div>
 
-                <div className="text-[11px] text-slate-600 dark:text-slate-300 bg-white/70 dark:bg-slate-900/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                  {remainingAfterPay <= 0 ? (
-                    <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4" />
-                      To'liq to'lanadi — joriy qarz va vaqtinchalik qarz o'chiriladi.
-                    </span>
-                  ) : (
-                    <span className="text-amber-700 dark:text-amber-300 font-semibold flex items-center gap-1.5">
-                      <AlertTriangle className="w-4 h-4 shrink-0" />
-                      Qisman to'lov: qolgan <strong>{formatSum(remainingAfterPay)} UZS</strong> mijozning umumiy qarzida qoladi.
-                    </span>
-                  )}
+                <div className="sm:col-span-4">
+                  <button
+                    type="button"
+                    disabled={isPaying || payInput <= 0}
+                    onClick={handlePayOnly}
+                    className="w-full px-4 py-2.5 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-500 shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-50 transition-all"
+                  >
+                    {isPaying && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>To'lov qilish</span>
+                  </button>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={isPaying || payInput <= 0}
-                  onClick={handlePayOnly}
-                  className="px-4 py-2.5 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-500 shadow-sm flex items-center gap-1.5 disabled:opacity-50 transition-all"
-                >
-                  {isPaying && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>To'lovni saqlash</span>
-                </button>
-
-                {session.status !== 'completed' && session.status !== 'cancelled' && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={isPaying}
-                      onClick={() => handleFinishWithPayment(false)}
-                      className="px-4 py-2.5 rounded-xl font-bold text-white bg-sky-600 hover:bg-sky-500 shadow-sm flex items-center gap-1.5 disabled:opacity-50 transition-all"
-                    >
-                      {isPaying && <Loader2 className="w-4 h-4 animate-spin" />}
-                      <span>
-                        {payInput > 0
-                          ? "To'lov bilan yakunlash"
-                          : 'Qarzga yozib yakunlash'}
-                      </span>
-                    </button>
-
-                    {payInput > 0 && (
-                      <button
-                        type="button"
-                        disabled={isPaying}
-                        onClick={() => handleFinishWithPayment(true)}
-                        className="px-3.5 py-2.5 rounded-xl font-bold text-amber-700 dark:text-amber-300 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 disabled:opacity-50 transition-all"
-                      >
-                        To'lovsiz (Qarzga) yakunlash
-                      </button>
-                    )}
-                  </>
-                )}
               </div>
             </div>
           ) : (

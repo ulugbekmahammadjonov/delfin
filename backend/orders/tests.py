@@ -141,3 +141,24 @@ class OrderUpdateCrmSyncTests(TestCase):
         self.assertEqual(client_data['cancelled_count'], 1)
         self.assertEqual(len(client_data['cancelled_dates']), 1)
         self.assertEqual(client_data['cancelled_dates'][0]['id'], str(self.order.id))
+
+    def test_extend_order_charges_for_all_guests_with_breakdown(self):
+        from settings_app.models import TariffSettings
+
+        tariff = TariffSettings.get_solo()
+        tariff.hour1 = 50000
+        tariff.save()
+
+        self.order.person_count = 3
+        self.order.save(update_fields=['person_count'])
+
+        res = self.api.post(f'/order/{self.order.id}/extend/', {'extra_minutes': 30}, format='json')
+        self.assertEqual(res.status_code, 200)
+
+        self.order.refresh_from_db()
+        # 50 000 * 0.5 * 3 = 75 000
+        self.assertEqual(self.order.extra_debt, 75000)
+        charge = self.order.extra_charges.last()
+        self.assertIsNotNone(charge)
+        self.assertEqual(charge.amount, 75000)
+        self.assertIn('3 kishi × 25 000', charge.title)

@@ -370,11 +370,13 @@ class OrderExtendView(APIView):
             if order.is_exclusive
             else max(1, order.person_count)
         )
-        added_cost = round(float(tariff.hour1) * (extra_minutes / 60.0) * billing_guests)
+        per_person_cost = round(float(tariff.hour1) * (extra_minutes / 60.0))
+        added_cost = per_person_cost * billing_guests
+        per_person_label = f"{per_person_cost:,}".replace(',', ' ')
         OrderExtraCharge.objects.create(
             order=order,
             charge_type='extra_time',
-            title=f"+{extra_minutes} daq qo'shimcha vaqt",
+            title=f"+{extra_minutes} daq qo'shimcha vaqt ({billing_guests} kishi × {per_person_label})",
             amount=added_cost,
         )
         order.extra_debt = float(order.extra_debt or 0) + added_cost
