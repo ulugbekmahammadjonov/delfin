@@ -162,3 +162,42 @@ class OrderUpdateCrmSyncTests(TestCase):
         self.assertIsNotNone(charge)
         self.assertEqual(charge.amount, 75000)
         self.assertIn('3 kishi × 25 000', charge.title)
+
+    def test_booking_unpaid_not_counted_as_debt_until_started(self):
+        client = Client.objects.create(phone='+998905556677', name='Bron Mijoz', debt_amount=0)
+        future = timezone.now() + timedelta(hours=2)
+        res_reg = self.api.post(
+            '/order/registration/',
+            {
+                'phone_number': '+998905556677',
+                'client_name': 'Bron Mijoz',
+                'room_id': self.room1.id,
+                'person_count': 2,
+                'type': 'booking',
+                'duration_hours': 1.5,
+                'booking_datetime': future.isoformat(),
+                'custom_price': 150000,
+                'payment_status': 'not_paid',
+                'paid_amount': 0,
+            },
+            format='json',
+        )
+        self.assertEqual(res_reg.status_code, 200)
+        client.refresh_from_db()
+        self.assertEqual(client.debt_amount, 0)
+
+        booking = Order.objects.get(client=client)
+        res_list = self.api.get('/order/list/')
+        item = next(o for o in res_list.data['data'] if o['id'] == booking.id)
+        self.assertEqual(item['current_debt'], 0)
+        self.assertEqual(item['base_unpaid'], 0)
+
+        # Click "Keldi" (start-booking)
+        res_start = self.api.post(f'/order/{booking.id}/start-booking/')
+        self.assertEqual(res_start.status_code, 200)
+        client.refresh_from_db()
+        self.assertEqual(client.debt_amount, 150000)
+
+        res_list2 = self.api.get('/order/list/')
+        item2 = next(o for o in res_list2.data['data'] if o['id'] == booking.id)
+        self.assertEqual(item2['current_debt'], 150000)

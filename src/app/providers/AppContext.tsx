@@ -1040,7 +1040,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setOrdersError(null);
       try {
         await orderApi.startBooking(sessionId);
-        await Promise.all([refreshOrders(), refreshRooms()]);
+        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
         soundManager.playSuccess();
         addLog(`Bron qilingan seans boshlandi (API ID: ${sessionId})`);
         return;
@@ -1387,7 +1387,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setClients((prev) =>
       prev.map((c) =>
         c.id === clientId
-          ? { ...c, isBlacklisted: false, blacklistReason: null, status: 'Mijoz' }
+          ? {
+              ...c,
+              isBlacklisted: false,
+              blacklistReason: null,
+              status: c.visitsCount >= 3 ? 'Doimiy mijoz' : 'Yangi mijoz',
+            }
           : c
       )
     );

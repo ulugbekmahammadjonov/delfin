@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { useApp } from '@/app/providers/AppContext';
-import { Client, ClientVisit } from '@/shared/types';
+import React, { useState, useEffect, useRef } from 'react';
+import { useApp, useAuth } from '@/app/providers';
+import { clientApi, mapBackendClient, ClientListStats } from '@/shared/api';
+import { Client } from '@/shared/types';
 import { formatTime24, formatSum, formatDateDDMMYYYY } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import {
@@ -23,17 +24,33 @@ import {
   PlusCircle,
   CheckCircle2,
   Loader2,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 export default function CrmView() {
   const { clients, addToBlacklist, removeFromBlacklist, manageClientDebt } = useApp();
+  const { isAuthenticated } = useAuth();
 
   // Filter tabs: 'all' | 'bonus_eligible' | 'most_visits' | 'debtors' | 'blacklist'
   const [activeTab, setActiveTab] = useState<'all' | 'bonus_eligible' | 'most_visits' | 'debtors' | 'blacklist'>('all');
   const [search, setSearch] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
 
   // Date filter state: specific date string YYYY-MM-DD
   const [selectedDate, setSelectedDate] = useState<string>('');
+
+  // Server-side pagination state
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [pagedClients, setPagedClients] = useState<Client[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [totalPages, setTotalPages] = useState<number>(1);
+  const [serverStats, setServerStats] = useState<ClientListStats | null>(null);
+  const [isLoadingPage, setIsLoadingPage] = useState<boolean>(false);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState<number>(0);
+  const requestSeqRef = useRef<number>(0);
 
   // Modals state
   const [detailClient, setDetailClient] = useState<Client | null>(null);
@@ -45,12 +62,68 @@ export default function CrmView() {
   const [isDebtSubmitting, setIsDebtSubmitting] = useState<boolean>(false);
   const [debtError, setDebtError] = useState<string | null>(null);
 
+  // Debounce search query
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  // Reset to page 1 when filters or page size change
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, debouncedSearch, selectedDate, pageSize]);
+
+  // Load paginated clients from backend when authenticated
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const reqId = ++requestSeqRef.current;
+    setIsLoadingPage(true);
+    setPageError(null);
+
+    clientApi
+      .getPaginatedList({
+        page,
+        pageSize,
+        search: debouncedSearch,
+        tab: activeTab,
+        date: selectedDate,
+      })
+      .then((res) => {
+        if (reqId !== requestSeqRef.current) return;
+        const payload = res?.data;
+        if (payload && Array.isArray(payload.results)) {
+          setPagedClients(payload.results.map(mapBackendClient));
+          setTotalCount(Number(payload.count) || 0);
+          setTotalPages(Math.max(1, Number(payload.total_pages) || 1));
+          if (payload.page && payload.page !== page) {
+            setPage(payload.page);
+          }
+          if (payload.stats) {
+            setServerStats(payload.stats);
+          }
+        }
+      })
+      .catch((err) => {
+        if (reqId !== requestSeqRef.current) return;
+        setPageError(err instanceof Error ? err.message : "Mijozlar ro'yxatini yuklashda xatolik");
+      })
+      .finally(() => {
+        if (reqId === requestSeqRef.current) {
+          setIsLoadingPage(false);
+        }
+      });
+  }, [isAuthenticated, page, pageSize, debouncedSearch, activeTab, selectedDate, reloadTick]);
+
+  // Keep open detail modal synced with fresh data
   useEffect(() => {
     if (detailClient) {
-      const fresh = clients.find((c) => c.id === detailClient.id);
+      const source = isAuthenticated ? pagedClients : clients;
+      const fresh = source.find((c) => c.id === detailClient.id) || clients.find((c) => c.id === detailClient.id);
       if (fresh) setDetailClient(fresh);
     }
-  }, [clients]);
+  }, [clients, pagedClients, isAuthenticated]);
 
   const openDebtModal = (client: Client, action: 'add' | 'pay') => {
     setDebtModal({ client, action });
@@ -76,6 +149,7 @@ export default function CrmView() {
         debtNoteInput.trim()
       );
       setDebtModal(null);
+      setReloadTick((t) => t + 1);
     } catch (err) {
       setDebtError(err instanceof Error ? err.message : "Amalni bajarishda xatolik");
     } finally {
@@ -83,14 +157,7 @@ export default function CrmView() {
     }
   };
 
-  // Counts for tabs
-  const allCount = clients.length;
-  const bonusEligibleCount = clients.filter((c) => (c.visitsCount % 9 === 8) && !c.isBlacklisted).length;
-  const mostVisitsCount = clients.filter((c) => c.visitsCount >= 5 && !c.isBlacklisted).length;
-  const blacklistCount = clients.filter((c) => c.isBlacklisted).length;
-  const debtorsCount = clients.filter((c) => (c.debtAmount || 0) > 0).length;
-  const totalDebtSum = clients.reduce((acc, c) => acc + (c.debtAmount || 0), 0);
-
+  // Fallback client-side filtering (used when not authenticated / demo mode)
   const checkClientDate = (c: Client): boolean => {
     if (!selectedDate) return true;
     const matchLastVisit = c.lastVisitDate === selectedDate;
@@ -99,65 +166,131 @@ export default function CrmView() {
     return matchLastVisit || matchHistory || matchRegistered;
   };
 
-  // Filtering and sorting
-  const filteredClients = clients
-    .filter((c) => {
-      const q = search.toLowerCase().trim();
-      const matchSearch =
-        c.name.toLowerCase().includes(q) ||
-        c.phone.replace(/\D/g, '').includes(q.replace(/\D/g, '')) ||
-        c.phone.includes(q);
+  const localFilteredClients = !isAuthenticated
+    ? clients
+        .filter((c) => {
+          const q = debouncedSearch.toLowerCase().trim();
+          const matchSearch =
+            !q ||
+            c.name.toLowerCase().includes(q) ||
+            c.phone.replace(/\D/g, '').includes(q.replace(/\D/g, '')) ||
+            c.phone.includes(q);
+          if (!matchSearch) return false;
+          if (!checkClientDate(c)) return false;
+          if (activeTab === 'bonus_eligible') return c.visitsCount % 9 === 8 && !c.isBlacklisted;
+          if (activeTab === 'most_visits') return c.visitsCount >= 5 && !c.isBlacklisted;
+          if (activeTab === 'blacklist') return c.isBlacklisted;
+          if (activeTab === 'debtors') return (c.debtAmount || 0) > 0;
+          return true;
+        })
+        .sort((a, b) => {
+          if (activeTab === 'bonus_eligible' || activeTab === 'most_visits') {
+            return b.visitsCount - a.visitsCount;
+          }
+          if (activeTab === 'debtors') {
+            return (b.debtAmount || 0) - (a.debtAmount || 0);
+          }
+          return 0;
+        })
+    : [];
 
-      if (!matchSearch) return false;
+  // Counts for tabs & KPI cards
+  const allCount = isAuthenticated && serverStats ? serverStats.all : clients.length;
+  const bonusEligibleCount =
+    isAuthenticated && serverStats
+      ? serverStats.bonus_eligible
+      : clients.filter((c) => c.visitsCount % 9 === 8 && !c.isBlacklisted).length;
+  const mostVisitsCount =
+    isAuthenticated && serverStats
+      ? serverStats.most_visits
+      : clients.filter((c) => c.visitsCount >= 5 && !c.isBlacklisted).length;
+  const blacklistCount =
+    isAuthenticated && serverStats
+      ? serverStats.blacklist
+      : clients.filter((c) => c.isBlacklisted).length;
+  const debtorsCount =
+    isAuthenticated && serverStats
+      ? serverStats.debtors
+      : clients.filter((c) => (c.debtAmount || 0) > 0).length;
+  const totalDebtSum =
+    isAuthenticated && serverStats
+      ? serverStats.total_debt_sum
+      : clients.reduce((acc, c) => acc + (c.debtAmount || 0), 0);
 
-      // Date filtering
-      if (!checkClientDate(c)) return false;
+  const effectiveTotalCount = isAuthenticated ? totalCount : localFilteredClients.length;
+  const effectiveTotalPages = isAuthenticated
+    ? totalPages
+    : Math.max(1, Math.ceil(localFilteredClients.length / pageSize));
+  const safePage = Math.min(page, effectiveTotalPages);
+  const displayedClients = isAuthenticated
+    ? pagedClients
+    : localFilteredClients.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-      // Tab filtering
-      if (activeTab === 'bonus_eligible') return (c.visitsCount % 9 === 8) && !c.isBlacklisted;
-      if (activeTab === 'most_visits') return c.visitsCount >= 5 && !c.isBlacklisted;
-      if (activeTab === 'blacklist') return c.isBlacklisted;
-      if (activeTab === 'debtors') return (c.debtAmount || 0) > 0;
-      return true;
-    })
-    .sort((a, b) => {
-      if (activeTab === 'bonus_eligible') {
-        return b.visitsCount - a.visitsCount;
-      }
-      if (activeTab === 'most_visits') {
-        return b.visitsCount - a.visitsCount;
-      }
-      if (activeTab === 'debtors') {
-        return (b.debtAmount || 0) - (a.debtAmount || 0);
-      }
-      return 0;
-    });
+  const rangeStart = effectiveTotalCount === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(effectiveTotalCount, safePage * pageSize);
+
+  const getPageNumbers = (): Array<number | 'ellipsis'> => {
+    if (effectiveTotalPages <= 7) {
+      return Array.from({ length: effectiveTotalPages }, (_, i) => i + 1);
+    }
+    const items: Array<number | 'ellipsis'> = [1];
+    if (safePage > 3) items.push('ellipsis');
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(effectiveTotalPages - 1, safePage + 1);
+    for (let i = start; i <= end; i++) items.push(i);
+    if (safePage < effectiveTotalPages - 2) items.push('ellipsis');
+    items.push(effectiveTotalPages);
+    return items;
+  };
 
   const handleConfirmBlacklist = () => {
     if (!selectedClientForBlacklist || !blacklistReasonInput.trim()) return;
-    addToBlacklist(selectedClientForBlacklist.id, blacklistReasonInput.trim());
-    if (detailClient && detailClient.id === selectedClientForBlacklist.id) {
+    const targetId = selectedClientForBlacklist.id;
+    const reason = blacklistReasonInput.trim();
+    addToBlacklist(targetId, reason);
+    setPagedClients((prev) =>
+      prev.map((c) =>
+        c.id === targetId
+          ? { ...c, isBlacklisted: true, blacklistReason: reason, status: "Qora ro'yxat" }
+          : c
+      )
+    );
+    if (detailClient && detailClient.id === targetId) {
       setDetailClient({
         ...detailClient,
         isBlacklisted: true,
-        blacklistReason: blacklistReasonInput.trim(),
+        blacklistReason: reason,
         status: "Qora ro'yxat",
       });
     }
     setSelectedClientForBlacklist(null);
     setBlacklistReasonInput('');
+    window.setTimeout(() => setReloadTick((t) => t + 1), 400);
   };
 
   const handleRemoveBlacklistDirect = (clientId: string) => {
     removeFromBlacklist(clientId);
+    setPagedClients((prev) =>
+      prev.map((c) =>
+        c.id === clientId
+          ? {
+              ...c,
+              isBlacklisted: false,
+              blacklistReason: null,
+              status: c.visitsCount >= 3 ? 'Doimiy mijoz' : 'Yangi mijoz',
+            }
+          : c
+      )
+    );
     if (detailClient && detailClient.id === clientId) {
       setDetailClient({
         ...detailClient,
         isBlacklisted: false,
         blacklistReason: null,
-        status: detailClient.visitsCount >= 10 ? 'VIP Platina' : detailClient.visitsCount >= 5 ? 'Doimiy VIP' : 'Mijoz',
+        status: detailClient.visitsCount >= 3 ? 'Doimiy mijoz' : 'Yangi mijoz',
       });
     }
+    window.setTimeout(() => setReloadTick((t) => t + 1), 400);
   };
 
   return (
@@ -285,85 +418,41 @@ export default function CrmView() {
       {/* Filter Tabs & Search & Date Filter Controls */}
       <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold overflow-x-auto pb-1 lg:pb-0">
-            <button
-              type="button"
-              onClick={() => setActiveTab('all')}
-              className={`px-3 py-2 rounded-xl transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'all'
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
-                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <span>Barchasi</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200/60 dark:bg-slate-700">
-                {allCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('bonus_eligible')}
-              className={`px-3 py-2 rounded-xl transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'bonus_eligible'
-                  ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-black shadow-sm'
-                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700/80 hover:bg-amber-100'
-              }`}
-            >
-              <span>🎁</span>
-              <span>9-tashrif bonusi</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-200/80 dark:bg-amber-900/80 text-amber-950 dark:text-amber-100">
-                {bonusEligibleCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('most_visits')}
-              className={`px-3 py-2 rounded-xl transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'most_visits'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
-              }`}
-            >
-              <Award className="w-3.5 h-3.5" />
-              <span>Eng ko'p kelganlar</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-200/50 dark:bg-amber-900/60">
-                {mostVisitsCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('debtors')}
-              className={`px-3 py-2 rounded-xl transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'debtors'
-                  ? 'bg-rose-600 text-white shadow-sm'
-                  : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
-              }`}
-            >
-              <AlertTriangle className="w-3.5 h-3.5" />
-              <span>Qarz bo'lganlar</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-rose-200/50 dark:bg-rose-900/60">
-                {debtorsCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('blacklist')}
-              className={`px-3 py-2 rounded-xl transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'blacklist'
-                  ? 'bg-slate-800 text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-              }`}
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-              <span>Qora ro'yxat</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700">
-                {blacklistCount}
-              </span>
-            </button>
+          <div className="flex items-center flex-wrap gap-x-5 gap-y-2 text-xs font-semibold border-b border-slate-200 dark:border-slate-800">
+            {(
+              [
+                { id: 'all', label: 'Barchasi', count: allCount },
+                { id: 'bonus_eligible', label: '9-tashrif bonusi', count: bonusEligibleCount },
+                { id: 'most_visits', label: "Eng ko'p kelganlar", count: mostVisitsCount },
+                { id: 'debtors', label: "Qarz bo'lganlar", count: debtorsCount },
+                { id: 'blacklist', label: "Qora ro'yxat", count: blacklistCount },
+              ] as const
+            ).map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`pb-2.5 px-1 whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors ${
+                    isActive
+                      ? 'border-sky-500 text-sky-600 dark:text-sky-400 font-bold'
+                      : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                      isActive
+                        ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 font-bold'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Search */}
@@ -424,9 +513,10 @@ export default function CrmView() {
 
           {/* Filter Result Counter */}
           <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 ml-auto flex items-center gap-1.5">
+            {isLoadingPage && <Loader2 className="w-3.5 h-3.5 text-sky-500 animate-spin" />}
             <span>Natija:</span>
             <span className="font-mono text-sky-600 dark:text-sky-400 font-black">
-              {filteredClients.length} ta mijoz
+              {effectiveTotalCount} ta mijoz
             </span>
             {(selectedDate || activeTab !== 'all' || search) && (
               <button
@@ -445,9 +535,31 @@ export default function CrmView() {
         </div>
       </div>
 
+      {pageError && (
+        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{pageError}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-500"
+          >
+            Qayta urinish
+          </button>
+        </div>
+      )}
+
       {/* Clients Table View */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="relative">
+          {isLoadingPage && displayedClients.length > 0 && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/65 dark:bg-slate-900/65 backdrop-blur-[1px] transition-opacity">
+              <div className="px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                <Loader2 className="w-4 h-4 text-sky-500 animate-spin" />
+                <span>Yuklanmoqda...</span>
+              </div>
+            </div>
+          )}
+          <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 font-bold uppercase text-[10px] tracking-wider">
@@ -462,8 +574,21 @@ export default function CrmView() {
                 <th className="py-3.5 px-4 text-right">Amallar</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
-              {filteredClients.length === 0 ? (
+            <tbody
+              className={`divide-y divide-slate-100 dark:divide-slate-800/60 font-medium transition-opacity ${
+                isLoadingPage ? 'opacity-50 pointer-events-none' : ''
+              }`}
+            >
+              {isLoadingPage && displayedClients.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                    <div className="inline-flex items-center gap-2 text-xs font-semibold">
+                      <Loader2 className="w-4 h-4 text-sky-500 animate-spin" />
+                      <span>Mijozlar yuklanmoqda...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : displayedClients.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-slate-400 space-y-2">
                     <span className="text-2xl block">🔍</span>
@@ -486,7 +611,7 @@ export default function CrmView() {
                   </td>
                 </tr>
               ) : (
-                filteredClients.map((client) => {
+                displayedClients.map((client) => {
                   const isBlack = client.isBlacklisted;
                   const isVip = client.visitsCount >= 5 && !isBlack;
                   const hasDebt = (client.debtAmount || 0) > 0;
@@ -685,6 +810,83 @@ export default function CrmView() {
               )}
             </tbody>
           </table>
+          </div>
+        </div>
+
+        {/* Pagination Controls */}
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-slate-500 dark:text-slate-400">
+            <span>
+              Ko'rsatilmoqda:{' '}
+              <strong className="font-mono text-slate-800 dark:text-slate-200">
+                {rangeStart}–{rangeEnd}
+              </strong>{' '}
+              /{' '}
+              <strong className="font-mono text-slate-800 dark:text-slate-200">
+                {effectiveTotalCount}
+              </strong>{' '}
+              ta mijoz
+            </span>
+
+            <label className="inline-flex items-center gap-1.5">
+              <span>Sahifada:</span>
+              <select
+                value={pageSize}
+                disabled={isLoadingPage}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer disabled:opacity-50"
+              >
+                <option value={10}>10</option>
+                <option value={15}>15</option>
+                <option value={30}>30</option>
+                <option value={50}>50</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="flex items-center gap-1 flex-wrap">
+            <button
+              type="button"
+              disabled={safePage <= 1 || isLoadingPage}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-2.5 py-1.5 rounded-xl font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Oldingi</span>
+            </button>
+
+            {getPageNumbers().map((item, idx) =>
+              item === 'ellipsis' ? (
+                <span key={`e-${idx}`} className="px-1.5 text-slate-400 select-none">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={item}
+                  type="button"
+                  disabled={isLoadingPage}
+                  onClick={() => setPage(item)}
+                  className={`min-w-[32px] h-8 px-2 rounded-xl font-mono font-bold transition-colors ${
+                    item === safePage
+                      ? 'bg-sky-600 text-white shadow-sm'
+                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {item}
+                </button>
+              )
+            )}
+
+            <button
+              type="button"
+              disabled={safePage >= effectiveTotalPages || isLoadingPage}
+              onClick={() => setPage((p) => Math.min(effectiveTotalPages, p + 1))}
+              className="px-2.5 py-1.5 rounded-xl font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors"
+            >
+              <span>Keyingi</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
