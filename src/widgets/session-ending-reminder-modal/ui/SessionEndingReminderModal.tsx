@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { Timer, Phone, Clock, Users, DoorClosed, X, Check, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { useApp } from '@/app/providers/AppContext';
+import { useClock } from '@/app/providers/ClockContext';
 import { formatTime24 } from '@/shared/utils/dateUtils';
 
 export default function SessionEndingReminderModal() {
-  const { activeSessionEndingReminder, dismissSessionEndingReminder, currentTime } = useApp();
+  const { activeSessionEndingReminder, dismissSessionEndingReminder } = useApp();
+  const currentTime = useClock();
   const [copied, setCopied] = useState(false);
 
   if (!activeSessionEndingReminder) return null;

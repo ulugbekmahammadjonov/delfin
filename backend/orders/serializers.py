@@ -94,7 +94,7 @@ class OrderListSerializer(serializers.ModelSerializer):
     def _compute_timing(self, obj):
         if obj.status in ('completed', 'cancelled', 'booking') or not obj.end_datatime:
             return (0, 0, False)
-        now = timezone.now()
+        now = self.context.get('now') or timezone.now()
         diff = int((obj.end_datatime - now).total_seconds())
         if diff >= 0:
             return (diff, 0, False)

@@ -17,17 +17,22 @@ class Room(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     def recalculate_status(self):
-        active_orders = self.orders.filter(status__in=['active', 'overtime'])
-        if not active_orders.exists():
-            self.status = 'empty'
+        active_orders = list(
+            self.orders.filter(status__in=['active', 'overtime']).values_list('is_exclusive', 'person_count')
+        )
+        if not active_orders:
+            new_status = 'empty'
         else:
-            has_exclusive = active_orders.filter(is_exclusive=True).exists()
-            total_guests = sum(o.person_count for o in active_orders)
+            has_exclusive = any(excl for excl, _ in active_orders)
+            total_guests = sum(count for _, count in active_orders)
             if has_exclusive or total_guests >= self.capacity:
-                self.status = 'in_full_use'
+                new_status = 'in_full_use'
             else:
-                self.status = 'in_partial_user'
-        self.save(update_fields=['status'])
+                new_status = 'in_partial_user'
+        if self.status != new_status:
+            self.status = new_status
+            self.save(update_fields=['status'])
+        return self.status
 
     def __str__(self):
         return self.name

@@ -249,7 +249,6 @@ export interface AppContextType {
   updateStaffShift: (id: string, updates: Partial<StaffShiftRecord>) => void;
   deleteStaffShift: (id: string) => void;
 
-  currentTime: number;
   activeReceiptSession: Session | null;
   setActiveReceiptSession: (session: Session | null) => void;
   activeBarOrderSession: Session | null;

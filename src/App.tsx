@@ -1,18 +1,28 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
-import { AppProvider, AuthProvider, useApp, useAuth } from '@/app/providers';
+import { AppProvider, AuthProvider, ClockProvider, useApp, useAuth } from '@/app/providers';
 import { Header, Sidebar, ReceiptModal, MiniBarModal, ShiftCloseModal, BookingReminderModal, SessionEndingReminderModal, AppUpdateModal } from '@/widgets';
-import {
-  DashboardPage,
-  RegistrationPage,
-  // RoomsPage,
-  MiniBarPage,
-  CrmPage,
-  CashierPage,
-  StaffPage,
-  SettingsPage,
-  LoginPage,
-} from '@/pages';
+
+const DashboardPage = lazy(() => import('@/pages/dashboard/ui/DashboardPage'));
+const RegistrationPage = lazy(() => import('@/pages/registration/ui/RegistrationPage'));
+// const RoomsPage = lazy(() => import('@/pages/rooms/ui/RoomsPage'));
+const MiniBarPage = lazy(() => import('@/pages/minibar/ui/MiniBarPage'));
+const CrmPage = lazy(() => import('@/pages/crm/ui/CrmPage'));
+const CashierPage = lazy(() => import('@/pages/cashier/ui/CashierPage'));
+const StaffPage = lazy(() => import('@/pages/staff/ui/StaffPage'));
+const SettingsPage = lazy(() => import('@/pages/settings/ui/SettingsPage'));
+const LoginPage = lazy(() => import('@/pages/login/ui/LoginPage'));
+
+function PageLoader() {
+  return (
+    <div className="min-h-[240px] flex items-center justify-center">
+      <div className="flex flex-col items-center gap-2 text-slate-400">
+        <Loader2 className="w-6 h-6 text-sky-500 animate-spin" />
+        <span className="text-xs font-semibold">Yuklanmoqda...</span>
+      </div>
+    </div>
+  );
+}
 
 import {
   LayoutDashboard,
@@ -63,7 +73,8 @@ function MainLayout() {
   ];
 
   return (
-    <div className="h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors overflow-hidden">
+    <ClockProvider>
+      <div className="h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors overflow-hidden">
       <Header />
 
       <div className="flex-1 flex overflow-hidden">
@@ -72,18 +83,20 @@ function MainLayout() {
 
         {/* Content Area - ONLY THIS SCROLLS */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 max-w-7xl xl:max-w-[1600px] mx-auto w-full pb-24 md:pb-8 transition-all">
-          <Routes>
-            <Route path="/" element={<DashboardPage />} />
-            <Route path="/dashboard" element={<Navigate to="/" replace />} />
-            <Route path="/registration" element={<RegistrationPage />} />
-            {/* <Route path="/rooms" element={<RoomsPage />} /> */}
-            <Route path="/minibar" element={<MiniBarPage />} />
-            <Route path="/crm" element={<CrmPage />} />
-            <Route path="/cashier" element={<CashierPage />} />
-            <Route path="/staff" element={<StaffPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/dashboard" element={<Navigate to="/" replace />} />
+              <Route path="/registration" element={<RegistrationPage />} />
+              {/* <Route path="/rooms" element={<RoomsPage />} /> */}
+              <Route path="/minibar" element={<MiniBarPage />} />
+              <Route path="/crm" element={<CrmPage />} />
+              <Route path="/cashier" element={<CashierPage />} />
+              <Route path="/staff" element={<StaffPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
         </main>
       </div>
 
@@ -113,7 +126,8 @@ function MainLayout() {
       <ShiftCloseModal />
       <BookingReminderModal />
       <SessionEndingReminderModal />
-    </div>
+      </div>
+    </ClockProvider>
   );
 }
 
@@ -122,17 +136,19 @@ export default function App() {
     <AuthProvider>
       <AppProvider>
         <AppUpdateModal />
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            path="/*"
-            element={
-              <RequireAuth>
-                <MainLayout />
-              </RequireAuth>
-            }
-          />
-        </Routes>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/*"
+              element={
+                <RequireAuth>
+                  <MainLayout />
+                </RequireAuth>
+              }
+            />
+          </Routes>
+        </Suspense>
       </AppProvider>
     </AuthProvider>
   );

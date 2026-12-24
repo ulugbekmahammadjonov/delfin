@@ -7,7 +7,11 @@ export type BackendRoomStatus = 'empty' | 'in_partial_user' | 'in_full_use';
 export interface BackendRoomListItem {
   id: number;
   name: string;
+  capacity?: number;
   status: BackendRoomStatus;
+  price?: number;
+  vip_price?: number;
+  is_active?: boolean;
 }
 
 export interface BackendRoomDetail {
@@ -30,17 +34,18 @@ export function mapBackendRoomToRoom(
   item: BackendRoomListItem,
   detail?: BackendRoomDetail | null
 ): Room {
-  const capacity = detail?.capacity ?? (item.name.toLowerCase().includes('katta') ? 30 : 7);
+  const src = detail ?? item;
+  const capacity = src.capacity ?? (item.name.toLowerCase().includes('katta') ? 30 : 7);
   return {
     id: String(item.id),
-    name: formatRoomName(detail?.name || item.name),
+    name: formatRoomName(src.name || item.name),
     type: 'standard',
     capacity: Number(capacity) || 7,
-    status: mapRoomStatus(detail?.status || item.status),
+    status: mapRoomStatus(src.status || item.status),
     currentSessionId: null,
-    price: detail?.price !== undefined ? Number(detail.price) : undefined,
-    vipPrice: detail?.vip_price !== undefined ? Number(detail.vip_price) : undefined,
-    isActive: detail?.is_active ?? true,
+    price: src.price !== undefined ? Number(src.price) : undefined,
+    vipPrice: src.vip_price !== undefined ? Number(src.vip_price) : undefined,
+    isActive: src.is_active ?? true,
   };
 }
 

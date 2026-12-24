@@ -40,8 +40,8 @@ export interface PaginatedClientsResponse {
 }
 
 export const clientApi = {
-  getList(): Promise<ApiEnvelope<any[]>> {
-    return apiRequest<any[]>('/client/list/', { method: 'GET' });
+  getList(light: boolean = false): Promise<ApiEnvelope<any[]>> {
+    return apiRequest<any[]>(light ? '/client/list/?light=1' : '/client/list/', { method: 'GET' });
   },
   getPaginatedList(
     params: PaginatedClientsParams = {}

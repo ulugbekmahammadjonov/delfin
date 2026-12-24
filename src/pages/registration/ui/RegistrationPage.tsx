@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useApp, useAuth } from '@/app/providers';
+import { useApp, useAuth, useClock } from '@/app/providers';
 import { clientApi, mapBackendClient } from '@/shared/api';
 import { Client, Session, PaymentStatus, SessionType } from '@/shared/types';
 import { formatTime24, formatSum, getCurrentDateString, formatDateDDMMYYYY, formatBookingDateRelative } from '@/shared/utils/dateUtils';
@@ -38,7 +38,6 @@ export default function RegistrationView() {
     ordersError,
     refreshOrders,
     clients,
-    currentTime,
     addSession,
     extendSessionTime,
     paySessionDebt,
@@ -52,6 +51,7 @@ export default function RegistrationView() {
     addLog,
   } = useApp();
   const { isAuthenticated } = useAuth();
+  const currentTime = useClock();
 
   const [phone, setPhone] = useState<string>('+998 ');
   const [clientName, setClientName] = useState<string>('');
