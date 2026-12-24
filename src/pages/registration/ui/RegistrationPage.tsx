@@ -81,8 +81,6 @@ export default function RegistrationView() {
   const [isRegistering, setIsRegistering] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [rowActionLoading, setRowActionLoading] = useState<Record<string, string>>({});
-  const [finishConfirmSession, setFinishConfirmSession] = useState<Session | null>(null);
-  const [finishPayAmount, setFinishPayAmount] = useState<number>(0);
   const [detailSessionId, setDetailSessionId] = useState<string | null>(null);
   const [detailInitialEdit, setDetailInitialEdit] = useState<boolean>(false);
 
@@ -113,12 +111,10 @@ export default function RegistrationView() {
 
   const handleFinishClick = (session: Session) => {
     const due = getSessionCurrentDebt(session);
-    if (due > 0 || session.paymentStatus !== 'full' || (session.extraDebt || 0) > 0) {
-      setFinishPayAmount(Math.round(due));
-      setFinishConfirmSession(session);
-      return;
-    }
-    runRowAction(session.id, 'finish', () => finishSession(session.id, false));
+    const hasDebt = due > 0 || session.paymentStatus !== 'full' || (session.extraDebt || 0) > 0;
+    runRowAction(session.id, 'finish', () =>
+      finishSession(session.id, hasDebt, hasDebt ? 0 : undefined)
+    );
   };
 
   useEffect(() => {
@@ -1869,123 +1865,6 @@ export default function RegistrationView() {
           setDetailInitialEdit(false);
         }}
       />
-
-      {/* Finish Session Debt Confirmation Modal */}
-      {finishConfirmSession && (() => {
-        const s = finishConfirmSession;
-        const paidNow = s.paymentStatus === 'full' ? s.totalAmount : s.paymentStatus === 'deposit' ? (s.depositAmount || 0) : 0;
-        const baseUnpaid = s.baseUnpaid !== undefined ? s.baseUnpaid : Math.max(0, s.totalAmount - paidNow);
-        const totalUnpaid = getSessionCurrentDebt(s);
-        const remainingAfterFinishPay = Math.max(0, totalUnpaid - (finishPayAmount || 0));
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md p-6 shadow-2xl space-y-4 text-xs">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
-                  <AlertTriangle className="w-5 h-5" />
-                  <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
-                    Seans to'lovi yakunlanmagan
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setFinishConfirmSession(null)}
-                  className="text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Mijoz:</span>
-                  <span className="font-bold text-slate-900 dark:text-white">{s.clientName}</span>
-                </div>
-                {baseUnpaid > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Zalogdan qolgan / asosiy qarz:</span>
-                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                      {formatSum(baseUnpaid)} UZS
-                    </span>
-                  </div>
-                )}
-                {(s.extraDebt || 0) > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Qo'shilgan xarid / vaqt qarzi:</span>
-                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                      +{formatSum(s.extraDebt)} UZS
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between pt-1.5 border-t border-slate-200 dark:border-slate-700 text-sm">
-                  <span className="font-bold text-slate-800 dark:text-slate-100">Jami joriy qarz:</span>
-                  <span className="font-mono font-black text-rose-600 dark:text-rose-400">
-                    {formatSum(totalUnpaid)} UZS
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Chiqishda to'langan summa (UZS) — to'liq yoki qisman:
-                </label>
-                <div className="relative">
-                  <FormattedNumberInput
-                    allowEmpty
-                    value={finishPayAmount || ''}
-                    onValueChange={(num) => setFinishPayAmount(num)}
-                    placeholder={formatSum(totalUnpaid)}
-                    className="w-full px-3 py-2.5 pr-12 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-black text-sm text-emerald-600 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-slate-400">
-                    UZS
-                  </span>
-                </div>
-                {remainingAfterFinishPay > 0 && (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold mt-1">
-                    Qolgan {formatSum(remainingAfterFinishPay)} UZS mijozning CRM umumiy qarziga o'tadi.
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetId = s.id;
-                    const amt = finishPayAmount;
-                    setFinishConfirmSession(null);
-                    runRowAction(targetId, 'finish', () => finishSession(targetId, false, amt));
-                  }}
-                  className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-500 shadow-md transition-all"
-                >
-                  {remainingAfterFinishPay <= 0
-                    ? "To'liq to'ladi (Qarzsiz yakunlash)"
-                    : `${formatSum(finishPayAmount)} UZS to'ladi (Qolgani qarzga)`}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetId = s.id;
-                    setFinishConfirmSession(null);
-                    runRowAction(targetId, 'finish', () => finishSession(targetId, true, 0));
-                  }}
-                  className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-500 shadow-md transition-all"
-                >
-                  Umuman to'lamadi (Hammasi CRM qarzga o'tsin)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFinishConfirmSession(null)}
-                  className="w-full py-2 px-4 rounded-xl font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  Bekor qilish
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
 
       {/* Center Screen Loading Overlay during client registration */}
       {isRegistering && (

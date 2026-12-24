@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '@/app/providers/AppContext';
-import { useAuth } from '@/app/providers/AuthContext';
 import {
   LayoutDashboard,
   Timer,
@@ -18,15 +17,9 @@ export default function Sidebar() {
     currentTab,
     userRole,
     sessions,
-    rooms,
     products,
     isSidebarCollapsed,
-    toggleSidebar,
   } = useApp();
-  const { user } = useAuth();
-
-  const roleLabel = userRole === 'super_admin' ? 'Super Admin' : 'Kassir';
-  const displayName = user?.fullName || user?.username || roleLabel;
 
   const overtimeCount = sessions.filter((s) => s.status === 'overtime').length;
   const activeCount = sessions.filter((s) => s.status === 'active').length;
@@ -164,48 +157,6 @@ export default function Sidebar() {
             );
           })}
         </nav>
-      </div>
-
-      <div className="mt-auto pt-3 border-t border-slate-200 dark:border-slate-800">
-        {!isSidebarCollapsed ? (
-          <div className="p-3 rounded-xl bg-gradient-to-br from-slate-50 to-sky-50 dark:from-slate-800/80 dark:to-slate-800/30 border border-slate-200 dark:border-slate-700/60 text-xs">
-            <div className="flex items-center justify-between font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                Smena ochiq
-              </span>
-              <span className="font-mono text-slate-500 dark:text-slate-400 text-[11px]">09:00 - 23:59</span>
-            </div>
-            <div className="flex justify-between items-center text-slate-500 dark:text-slate-400 text-[11px] mt-1">
-              <span>{roleLabel}:</span>
-              <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[120px]" title={displayName}>
-                {displayName}
-              </span>
-            </div>
-            <div className="flex justify-between items-center text-slate-500 dark:text-slate-400 text-[11px] mt-1">
-              <span>Kassa tushumi:</span>
-              <span className="font-mono font-bold text-sky-600 dark:text-sky-400">8,150,000 UZS</span>
-            </div>
-          </div>
-        ) : (
-          <div
-            className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-center group relative cursor-pointer"
-            onClick={toggleSidebar}
-            title="Smena ochiq: 09:00 - 23:59"
-          >
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 mt-1">Smena</span>
-
-            <div className="pointer-events-none absolute left-full ml-3 hidden group-hover:flex flex-col gap-0.5 px-3 py-2 bg-slate-900 text-white text-[11px] font-medium rounded-xl shadow-2xl whitespace-nowrap z-50">
-              <span className="font-bold text-emerald-400 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                Smena ochiq
-              </span>
-              <span>{roleLabel}: {displayName}</span>
-              <span>Kassa: 8,150,000 UZS</span>
-            </div>
-          </div>
-        )}
       </div>
     </aside>
   );
