@@ -267,7 +267,7 @@ export const orderApi = {
   /**
    * GET /order/dashboard/?period=bugun|hafta|oy|yil
    */
-  getDashboardStats(period: string): Promise<ApiEnvelope<{
+  getDashboardStats(period: string, signal?: AbortSignal): Promise<ApiEnvelope<{
     period: string;
     revenue: number;
     sauna_revenue: number;
@@ -283,6 +283,7 @@ export const orderApi = {
   }>> {
     return apiRequest(`/order/dashboard/?period=${encodeURIComponent(period)}`, {
       method: 'GET',
+      signal,
     });
   },
 };

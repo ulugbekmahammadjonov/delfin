@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useApp, useAuth } from '@/app/providers';
-import { cashierApi } from '@/shared/api';
+import { cashierApi, queryKeys } from '@/shared/api';
 import { formatTime24, formatSum } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import { downloadCsv } from '@/shared/utils/exportUtils';
@@ -25,19 +26,16 @@ export default function CashierView() {
   const [amount, setAmount] = useState<string>('');
   const [note, setNote] = useState<string>('');
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState<boolean>(false);
-  const [summary, setSummary] = useState<{
-    total_revenue: number;
-    cash_revenue: number;
-    card_revenue: number;
-    qr_revenue: number;
-  } | null>(null);
 
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    cashierApi.getSummary().then((res) => {
-      if (res?.data) setSummary(res.data);
-    }).catch(() => {});
-  }, [isAuthenticated, sessions, expenses]);
+  const { data: summary = null } = useQuery({
+    queryKey: queryKeys.cashierSummary,
+    queryFn: async () => {
+      const res = await cashierApi.getSummary();
+      return res?.data ?? null;
+    },
+    enabled: isAuthenticated,
+    staleTime: 30_000,
+  });
 
   const fallbackCash = sessions
     .filter((s) => s.paymentStatus !== 'postpaid')

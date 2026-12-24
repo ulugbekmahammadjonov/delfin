@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   KeyRound,
   UserPlus,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useApp } from '@/app/providers/AppContext';
-import { usersApi, BackendUser, UserCreatePayload, UserUpdatePayload } from '@/shared/api';
+import { usersApi, BackendUser, UserCreatePayload, UserUpdatePayload, queryClient, queryKeys } from '@/shared/api';
 
 export function UserManagementSection() {
   const { user, updateCurrentUser } = useAuth();
@@ -25,10 +26,29 @@ export function UserManagementSection() {
   const isRealSuperAdmin = user?.role === 'super_admin';
   const canManage = isRealSuperAdmin && userRole === 'super_admin';
 
-  const [users, setUsers] = useState<BackendUser[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const {
+    data: users = [],
+    isFetching: isLoading,
+    refetch: refetchUsers,
+  } = useQuery({
+    queryKey: queryKeys.users,
+    queryFn: async () => {
+      const res = await usersApi.getList();
+      return res.success && Array.isArray(res.data) ? res.data : [];
+    },
+    enabled: isRealSuperAdmin,
+    staleTime: 60_000,
+  });
+
+  const setUsers = useCallback(
+    (updater: (prev: BackendUser[]) => BackendUser[]) => {
+      queryClient.setQueryData<BackendUser[]>(queryKeys.users, (old) => updater(old ?? []));
+    },
+    []
+  );
 
   // Create form state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -57,23 +77,12 @@ export function UserManagementSection() {
 
   const loadUsers = useCallback(async () => {
     if (!isRealSuperAdmin) return;
-    setIsLoading(true);
     setError(null);
-    try {
-      const res = await usersApi.getList();
-      if (res.success && Array.isArray(res.data)) {
-        setUsers(res.data);
-      }
-    } catch (err: any) {
-      setError(err?.message || "Foydalanuvchilar ro'yxatini yuklashda xatolik");
-    } finally {
-      setIsLoading(false);
+    const result = await refetchUsers();
+    if (result.error) {
+      setError((result.error as any)?.message || "Foydalanuvchilar ro'yxatini yuklashda xatolik");
     }
-  }, [isRealSuperAdmin]);
-
-  useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+  }, [isRealSuperAdmin, refetchUsers]);
 
   const showToast = (msg: string) => {
     setSuccessMsg(msg);

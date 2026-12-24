@@ -1,7 +1,8 @@
 import { formatSum } from '@/shared/utils/dateUtils';
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useApp, useAuth } from '@/app/providers';
-import { orderApi } from '@/shared/api';
+import { orderApi, queryKeys } from '@/shared/api';
 import {
   Banknote,
   Users,
@@ -38,33 +39,16 @@ export default function DashboardView() {
   const { sessions, clients, setCurrentTab } = useApp();
   const { isAuthenticated } = useAuth();
   const [period, setPeriod] = useState<PeriodType>('bugun');
-  const [apiStats, setApiStats] = useState<{
-    revenue: number;
-    sauna_revenue: number;
-    bar_revenue: number;
-    guests_count: number;
-    groups_count: number;
-    cash_amount: number;
-    card_amount: number;
-    debt_amount: number;
-    tariffs: { hour1: number; hour1_5: number; hour2: number; vip: number };
-    visits_timeline?: Array<{ time: string; joriy: number; oldingi: number }>;
-    revenue_timeline?: Array<{ day: string; sauna: number; bar: number }>;
-  } | null>(null);
-
-  const sessionsDigest = `${sessions.length}:${sessions
-    .filter((s) => s.status !== 'booking' && s.status !== 'cancelled')
-    .reduce((acc, s) => acc + (s.totalAmount || 0) + (s.depositAmount || 0), 0)}`;
-
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    const timer = window.setTimeout(() => {
-      orderApi.getDashboardStats(period).then((res) => {
-        if (res?.data) setApiStats(res.data);
-      }).catch(() => {});
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, [isAuthenticated, period, sessionsDigest]);
+  const { data: apiStats = null } = useQuery({
+    queryKey: queryKeys.dashboard(period),
+    queryFn: async ({ signal }) => {
+      const res = await orderApi.getDashboardStats(period, signal);
+      return res?.data ?? null;
+    },
+    enabled: isAuthenticated,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
 
   const activeSessions = sessions.filter((s) => s.status === 'active' || s.status === 'overtime');
   const insideGuests = activeSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0);
