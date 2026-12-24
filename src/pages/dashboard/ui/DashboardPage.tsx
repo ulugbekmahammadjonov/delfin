@@ -52,12 +52,19 @@ export default function DashboardView() {
     revenue_timeline?: Array<{ day: string; sauna: number; bar: number }>;
   } | null>(null);
 
+  const sessionsDigest = `${sessions.length}:${sessions
+    .filter((s) => s.status !== 'booking' && s.status !== 'cancelled')
+    .reduce((acc, s) => acc + (s.totalAmount || 0) + (s.depositAmount || 0), 0)}`;
+
   useEffect(() => {
     if (!isAuthenticated) return;
-    orderApi.getDashboardStats(period).then((res) => {
-      if (res?.data) setApiStats(res.data);
-    }).catch(() => {});
-  }, [isAuthenticated, period, sessions]);
+    const timer = window.setTimeout(() => {
+      orderApi.getDashboardStats(period).then((res) => {
+        if (res?.data) setApiStats(res.data);
+      }).catch(() => {});
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [isAuthenticated, period, sessionsDigest]);
 
   const activeSessions = sessions.filter((s) => s.status === 'active' || s.status === 'overtime');
   const insideGuests = activeSessions.reduce((acc, s) => acc + (s.guestsCount || 0), 0);

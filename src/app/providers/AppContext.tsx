@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import {
   orderApi,
   mapBackendOrderToSession,
+  OrderMutationResponse,
   roomsApi,
   mapBackendRoomToRoom,
   clientApi,
@@ -322,9 +323,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isShiftModalOpen, setIsShiftModalOpen] = useState<boolean>(false);
   const [quickRegPrefill, setQuickRegPrefill] = useState<any>(null);
 
-  // Real-time ticking clock
-  const [currentTime, setCurrentTime] = useState<number>(Date.now());
+  // Overtime & reminder check refs (no 1-second full-app re-render!)
   const [alertedOvertimeIds, setAlertedOvertimeIds] = useState<Set<string>>(new Set());
+  const sessionsRef = useRef(sessions);
+  const alertedOvertimeIdsRef = useRef(alertedOvertimeIds);
+  const remindedBookingIdsRef = useRef(remindedBookingIds);
+  const snoozedBookingsRef = useRef(snoozedBookings);
+  const activeBookingReminderRef = useRef(activeBookingReminder);
+  const acknowledgedEndingIdsRef = useRef(acknowledgedEndingIds);
+  const snoozedEndingSessionsRef = useRef(snoozedEndingSessions);
+  const activeSessionEndingReminderRef = useRef(activeSessionEndingReminder);
+  const addLogRef = useRef<(msg: string) => void>(() => {});
+
+  sessionsRef.current = sessions;
+  alertedOvertimeIdsRef.current = alertedOvertimeIds;
+  remindedBookingIdsRef.current = remindedBookingIds;
+  snoozedBookingsRef.current = snoozedBookings;
+  activeBookingReminderRef.current = activeBookingReminder;
+  acknowledgedEndingIdsRef.current = acknowledgedEndingIds;
+  snoozedEndingSessionsRef.current = snoozedEndingSessions;
+  activeSessionEndingReminderRef.current = activeSessionEndingReminder;
 
   // Dark mode class sync
   useEffect(() => {
@@ -340,50 +358,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     soundManager.setEnabled(soundEnabled);
   }, [soundEnabled]);
 
-  // Live timer tick every 1000ms
+  // Single stable 1-second timer for overtime & reminders — zero re-renders unless state actually transitions
   useEffect(() => {
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
       const now = Date.now();
-      setCurrentTime(now);
+      const curSessions = sessionsRef.current;
 
-      sessions.forEach((s) => {
+      const newlyOvertimeIds: string[] = [];
+      const newlyAlerted: Session[] = [];
+      for (const s of curSessions) {
         if (s.status === 'active' && s.endTime) {
           const diff = new Date(s.endTime).getTime() - now;
           if (diff <= 0) {
-            setSessions((prev) =>
-              prev.map((item) =>
-                item.id === s.id ? { ...item, status: 'overtime' } : item
-              )
-            );
-            if (!alertedOvertimeIds.has(s.id)) {
-              soundManager.playOvertimeDing();
-              setAlertedOvertimeIds((prev) => new Set(prev).add(s.id));
-              addLog(`DIQQAT: "${s.clientName}" (${s.roomName}) seans vaqti tugadi va overtime boshlandi!`);
+            newlyOvertimeIds.push(s.id);
+            if (!alertedOvertimeIdsRef.current.has(s.id)) {
+              newlyAlerted.push(s);
             }
           }
         }
-      });
+      }
+      if (newlyOvertimeIds.length > 0) {
+        const otSet = new Set(newlyOvertimeIds);
+        setSessions((prev) =>
+          prev.map((item) => (otSet.has(item.id) ? { ...item, status: 'overtime' } : item))
+        );
+      }
+      if (newlyAlerted.length > 0) {
+        soundManager.playOvertimeDing();
+        setAlertedOvertimeIds((prev) => {
+          const next = new Set(prev);
+          newlyAlerted.forEach((s) => next.add(s.id));
+          return next;
+        });
+        newlyAlerted.forEach((s) =>
+          addLogRef.current(`DIQQAT: "${s.clientName}" (${s.roomName}) seans vaqti tugadi va overtime boshlandi!`)
+        );
+      }
 
       // Check booking reminders (30 min before arrival, repeats every 5 min until "Ogohlantirdim")
       let bookingReminderOpen = false;
-      if (activeBookingReminder) {
-        const stillBooking = sessions.find(
-          (s) => s.id === activeBookingReminder.id && s.status === 'booking'
+      const curBookingReminder = activeBookingReminderRef.current;
+      const curEndingReminder = activeSessionEndingReminderRef.current;
+      if (curBookingReminder) {
+        const stillBooking = curSessions.find(
+          (s) => s.id === curBookingReminder.id && s.status === 'booking'
         );
         if (!stillBooking) {
           setActiveBookingReminder(null);
         } else {
           bookingReminderOpen = true;
-          if (stillBooking !== activeBookingReminder) {
+          if (stillBooking !== curBookingReminder) {
             setActiveBookingReminder(stillBooking);
           }
         }
-      } else if (!activeSessionEndingReminder) {
-        const dueBookings = sessions
+      } else if (!curEndingReminder) {
+        const dueBookings = curSessions
           .filter((s) => {
             if (s.status !== 'booking') return false;
-            if (remindedBookingIds.has(s.id)) return false;
-            const snoozeUntil = snoozedBookings[s.id] || 0;
+            if (remindedBookingIdsRef.current.has(s.id)) return false;
+            const snoozeUntil = snoozedBookingsRef.current[s.id] || 0;
             if (now < snoozeUntil) return false;
             const startMs = s.startTime
               ? new Date(s.startTime).getTime()
@@ -410,25 +443,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       // Check active session ending reminders (15 min before end, repeats every 5 min until confirmed)
-      if (activeSessionEndingReminder) {
-        const stillActive = sessions.find(
+      if (curEndingReminder) {
+        const stillActive = curSessions.find(
           (s) =>
-            s.id === activeSessionEndingReminder.id &&
+            s.id === curEndingReminder.id &&
             (s.status === 'active' || s.status === 'overtime')
         );
         const endMs = stillActive?.endTime ? new Date(stillActive.endTime).getTime() : NaN;
         if (!stillActive || isNaN(endMs) || endMs - now > 15 * 60 * 1000) {
           setActiveSessionEndingReminder(null);
-        } else if (stillActive !== activeSessionEndingReminder) {
+        } else if (stillActive !== curEndingReminder) {
           setActiveSessionEndingReminder(stillActive);
         }
       } else if (!bookingReminderOpen) {
-        const dueEnding = sessions
+        const dueEnding = curSessions
           .filter((s) => {
             if (s.status !== 'active' && s.status !== 'overtime') return false;
             if (!s.endTime) return false;
-            if (acknowledgedEndingIds.has(s.id)) return false;
-            const snoozeUntil = snoozedEndingSessions[s.id] || 0;
+            if (acknowledgedEndingIdsRef.current.has(s.id)) return false;
+            const snoozeUntil = snoozedEndingSessionsRef.current[s.id] || 0;
             if (now < snoozeUntil) return false;
             const endMs = new Date(s.endTime).getTime();
             if (isNaN(endMs)) return false;
@@ -447,17 +480,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     }, 1000);
 
-    return () => clearInterval(timer);
-  }, [
-    sessions,
-    alertedOvertimeIds,
-    remindedBookingIds,
-    snoozedBookings,
-    activeBookingReminder,
-    acknowledgedEndingIds,
-    snoozedEndingSessions,
-    activeSessionEndingReminder,
-  ]);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const addLog = (actionText: string) => {
     const nowTime = formatTime24(new Date());
@@ -473,6 +497,82 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       settingsApi.createLog(actionText, authorName).catch(() => {});
     }
   };
+  addLogRef.current = addLog;
+
+  const sortSessionsList = useCallback((list: Session[]): Session[] => {
+    const active: Session[] = [];
+    const bookings: Session[] = [];
+    const completed: Session[] = [];
+    for (const s of list) {
+      if (s.status === 'booking') bookings.push(s);
+      else if (s.status === 'completed' || s.status === 'cancelled') completed.push(s);
+      else active.push(s);
+    }
+    bookings.sort((a, b) => {
+      const am = a.startTime ? new Date(a.startTime).getTime() : 0;
+      const bm = b.startTime ? new Date(b.startTime).getTime() : 0;
+      if (am !== bm) return am - bm;
+      return Number(a.id) - Number(b.id);
+    });
+    completed.sort((a, b) => {
+      const am = a.completedAt ? new Date(a.completedAt).getTime() : 0;
+      const bm = b.completedAt ? new Date(b.completedAt).getTime() : 0;
+      if (am !== bm) return bm - am;
+      return Number(b.id) - Number(a.id);
+    });
+    return [...active, ...bookings, ...completed];
+  }, []);
+
+  const applyOrderMutation = useCallback(
+    (raw?: OrderMutationResponse | null): Session | null => {
+      if (!raw || raw.id === undefined || raw.id === null) return null;
+      const mappedSession = mapBackendOrderToSession(raw);
+      setSessions((prev) => {
+        const exists = prev.some((s) => s.id === mappedSession.id);
+        const next = exists
+          ? prev.map((s) => (s.id === mappedSession.id ? mappedSession : s))
+          : [mappedSession, ...prev];
+        return sortSessionsList(next);
+      });
+
+      const patchRoom = (roomRaw?: OrderMutationResponse['_room']) => {
+        if (!roomRaw || roomRaw.id === undefined) return;
+        const mappedRoom = mapBackendRoomToRoom(roomRaw, roomRaw);
+        setRooms((prev) =>
+          prev.some((r) => r.id === mappedRoom.id)
+            ? prev.map((r) => (r.id === mappedRoom.id ? mappedRoom : r))
+            : [...prev, mappedRoom]
+        );
+      };
+      patchRoom(raw._room);
+      patchRoom(raw._old_room);
+
+      const patchClient = (clientRaw?: any) => {
+        if (!clientRaw || clientRaw.id === undefined) return;
+        const mappedClient = mapBackendClient(clientRaw);
+        setClients((prev) => {
+          const exists = prev.some((c) => c.id === mappedClient.id);
+          const next = exists
+            ? prev.map((c) => (c.id === mappedClient.id ? { ...c, ...mappedClient, visitsHistory: c.visitsHistory } : c))
+            : [mappedClient, ...prev];
+          return next.sort((a, b) => b.visitsCount - a.visitsCount);
+        });
+      };
+      patchClient(raw._client);
+      patchClient(raw._old_client);
+
+      if (raw._product && raw._product.id !== undefined) {
+        const prodId = String(raw._product.id);
+        const prodStock = Number(raw._product.stock);
+        setProducts((prev) =>
+          prev.map((p) => (p.id === prodId ? { ...p, stock: prodStock } : p))
+        );
+      }
+
+      return mappedSession;
+    },
+    [sortSessionsList]
+  );
 
   const addProduct = async (prodData: Omit<Product, 'id'>) => {
     const tempProd: Product = { ...prodData, id: 'p_' + Date.now() };
@@ -578,7 +678,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? Number(sessionData.depositAmount) || 0
           : 0;
 
-      await orderApi.register({
+      const res = await orderApi.register({
         phone_number: sessionData.phone.replace(/\s+/g, '').trim().slice(0, 20),
         client_name: sessionData.clientName.trim().slice(0, 150),
         room_id: numericRoomId,
@@ -601,14 +701,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         description: sessionData.notes || '',
       });
 
-      await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+      const patched = applyOrderMutation(res?.data);
+      if (!patched) {
+        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+      }
       soundManager.playSuccess();
       addLog(
         sessionData.type === 'booking'
           ? `Oldindan bron qilindi: ${sessionData.roomName} (${sessionData.clientName}, kelish: ${sessionData.bookingDate} ${sessionData.bookingTime})`
           : `Yangi seans boshlandi: ${sessionData.roomName} (${sessionData.clientName}, ${duration} soat, ${formatSum(sessionData.totalAmount)} so'm)`
       );
-      return;
+      return patched || undefined;
     }
 
     const newId = 's_' + Date.now();
@@ -678,7 +781,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const refreshClients = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
-      const res = await clientApi.getList();
+      const res = await clientApi.getList(true);
       if (Array.isArray(res?.data)) setClients(res.data.map(mapBackendClient));
     } catch {
       // ignore silent refresh error
@@ -696,24 +799,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ? rawData.results
         : [];
 
-      if (list.length === 0) {
-        setRooms([]);
-        return;
-      }
-
-      const detailResults = await Promise.allSettled(
-        list.map((r: any) => roomsApi.getDetail(r.id))
-      );
-
       const mappedRooms = list
-        .map((item: any, idx: number) => {
-          const detailResult = detailResults[idx];
-          const detail =
-            detailResult.status === 'fulfilled'
-              ? (detailResult.value as any)?.data ?? detailResult.value
-              : null;
-          return mapBackendRoomToRoom(item, detail);
-        })
+        .map((item: any) => mapBackendRoomToRoom(item))
         .filter((r: Room) => r.isActive !== false);
 
       setRooms(mappedRooms);
@@ -751,8 +838,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshRooms();
     refreshOrders();
 
-    // Load CRM, Mini-bar, Cashier, Staff, Settings & Logs from backend
-    clientApi.getList().then((res) => {
+    // Load CRM (lightweight), Mini-bar, Cashier, Staff, Settings & Logs from backend
+    clientApi.getList(true).then((res) => {
       if (Array.isArray(res?.data)) setClients(res.data.map(mapBackendClient));
     }).catch(() => {});
 
@@ -816,8 +903,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isServerOrder) {
       setOrdersError(null);
       try {
-        await orderApi.extend(sessionId, extraMinutes);
-        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+        const res = await orderApi.extend(sessionId, extraMinutes);
+        if (!applyOrderMutation(res?.data)) {
+          await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+        }
         soundManager.playSuccess();
         addLog(`Seans uzaytirildi (API ID: ${sessionId})`);
         return;
@@ -874,8 +963,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const isServerOrder = isAuthenticated && /^\d+$/.test(sessionId);
     if (isServerOrder) {
       setOrdersError(null);
-      await orderApi.addCharge(sessionId, cleanTitle, cleanAmount);
-      await Promise.all([refreshOrders(), refreshClients()]);
+      const res = await orderApi.addCharge(sessionId, cleanTitle, cleanAmount);
+      if (!applyOrderMutation(res?.data)) {
+        await Promise.all([refreshOrders(), refreshClients()]);
+      }
       soundManager.playSuccess();
       addLog(`Xarid/qarz qo'shildi: ${cleanTitle} (+${formatSum(cleanAmount)} UZS, ID: ${sessionId})`);
       return;
@@ -910,8 +1001,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isServerOrder) {
       setOrdersError(null);
       try {
-        await orderApi.payDebt(sessionId, amount);
-        await Promise.all([refreshOrders(), refreshClients()]);
+        const res = await orderApi.payDebt(sessionId, amount);
+        if (!applyOrderMutation(res?.data)) {
+          await Promise.all([refreshOrders(), refreshClients()]);
+        }
         soundManager.playSuccess();
         addLog(
           amount !== undefined
@@ -956,8 +1049,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isServerOrder) {
       setOrdersError(null);
       try {
-        await orderApi.finish(sessionId, leaveDebt, payAmount);
-        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+        const res = await orderApi.finish(sessionId, leaveDebt, payAmount);
+        if (!applyOrderMutation(res?.data)) {
+          await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+        }
         soundManager.playSuccess();
         addLog(
           leaveDebt
@@ -1039,8 +1134,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isServerOrder) {
       setOrdersError(null);
       try {
-        await orderApi.startBooking(sessionId);
-        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+        const res = await orderApi.startBooking(sessionId);
+        if (!applyOrderMutation(res?.data)) {
+          await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+        }
         soundManager.playSuccess();
         addLog(`Bron qilingan seans boshlandi (API ID: ${sessionId})`);
         return;
@@ -1108,8 +1205,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isServerOrder) {
       setOrdersError(null);
       try {
-        await orderApi.cancel(sessionId);
-        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+        const res = await orderApi.cancel(sessionId);
+        if (!applyOrderMutation(res?.data)) {
+          await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+        }
         soundManager.playSuccess();
         addLog(`Bron bekor qilindi (API ID: ${sessionId})`);
         return;
@@ -1216,8 +1315,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ) {
           clearEndingReminderState(sessionId);
         }
-        await orderApi.update(sessionId, payload);
-        await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+        const res = await orderApi.update(sessionId, payload);
+        if (!applyOrderMutation(res?.data)) {
+          await Promise.all([refreshOrders(), refreshRooms(), refreshClients()]);
+        }
         soundManager.playSuccess();
         addLog(`Bron ma'lumotlari yangilandi (API ID: ${sessionId})`);
         return;
@@ -1308,9 +1409,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addBarOrderToSession = async (sessionId: string, orderedItem: BarOrderItem) => {
     if (isAuthenticated && /^\d+$/.test(sessionId) && /^\d+$/.test(orderedItem.productId)) {
       try {
-        await orderApi.addBar(sessionId, orderedItem.productId, orderedItem.quantity);
-        const [prodRes] = await Promise.all([productsApi.getList(), refreshOrders(), refreshClients()]);
-        if (Array.isArray(prodRes?.data)) setProducts(prodRes.data.map(mapBackendProduct));
+        const res = await orderApi.addBar(sessionId, orderedItem.productId, orderedItem.quantity);
+        if (!applyOrderMutation(res?.data)) {
+          const [prodRes] = await Promise.all([productsApi.getList(), refreshOrders(), refreshClients()]);
+          if (Array.isArray(prodRes?.data)) setProducts(prodRes.data.map(mapBackendProduct));
+        }
         soundManager.playSuccess();
         addLog(`Mini-bar buyurtmasi qo'shildi: ${orderedItem.name} (${orderedItem.quantity}x)`);
         return;
@@ -1707,7 +1810,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updateStaffShift,
         deleteStaffShift,
 
-        currentTime,
         activeReceiptSession,
         setActiveReceiptSession,
         activeBarOrderSession,

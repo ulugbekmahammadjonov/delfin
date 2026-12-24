@@ -140,12 +140,36 @@ export interface OrderRegistrationPayload {
   description: string;
 }
 
+export interface OrderMutationResponse extends BackendOrder {
+  _room?: {
+    id: number;
+    name: string;
+    capacity: number;
+    status: 'empty' | 'in_partial_user' | 'in_full_use';
+    price: number;
+    vip_price: number;
+    is_active: boolean;
+  } | null;
+  _old_room?: {
+    id: number;
+    name: string;
+    capacity: number;
+    status: 'empty' | 'in_partial_user' | 'in_full_use';
+    price: number;
+    vip_price: number;
+    is_active: boolean;
+  } | null;
+  _client?: any | null;
+  _old_client?: any | null;
+  _product?: { id: number; stock: number } | null;
+}
+
 export const orderApi = {
   /**
    * POST /order/registration/
    */
-  register(payload: OrderRegistrationPayload): Promise<ApiEnvelope<null>> {
-    return apiRequest<null>('/order/registration/', {
+  register(payload: OrderRegistrationPayload): Promise<ApiEnvelope<OrderMutationResponse>> {
+    return apiRequest<OrderMutationResponse>('/order/registration/', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -163,8 +187,8 @@ export const orderApi = {
   /**
    * POST /order/{id}/cancel/
    */
-  cancel(id: string | number): Promise<ApiEnvelope<null>> {
-    return apiRequest<null>(`/order/${id}/cancel/`, {
+  cancel(id: string | number): Promise<ApiEnvelope<OrderMutationResponse>> {
+    return apiRequest<OrderMutationResponse>(`/order/${id}/cancel/`, {
       method: 'POST',
     });
   },
@@ -172,8 +196,8 @@ export const orderApi = {
   /**
    * POST /order/{id}/extend/
    */
-  extend(id: string | number, extraMinutes: number = 30): Promise<ApiEnvelope<null>> {
-    return apiRequest<null>(`/order/${id}/extend/`, {
+  extend(id: string | number, extraMinutes: number = 30): Promise<ApiEnvelope<OrderMutationResponse>> {
+    return apiRequest<OrderMutationResponse>(`/order/${id}/extend/`, {
       method: 'POST',
       body: JSON.stringify({ extra_minutes: extraMinutes }),
     });
@@ -182,8 +206,8 @@ export const orderApi = {
   /**
    * POST /order/{id}/pay-debt/
    */
-  payDebt(id: string | number, amount?: number): Promise<ApiEnvelope<BackendOrder>> {
-    return apiRequest<BackendOrder>(`/order/${id}/pay-debt/`, {
+  payDebt(id: string | number, amount?: number): Promise<ApiEnvelope<OrderMutationResponse>> {
+    return apiRequest<OrderMutationResponse>(`/order/${id}/pay-debt/`, {
       method: 'POST',
       body: amount !== undefined ? JSON.stringify({ amount }) : undefined,
     });
@@ -192,8 +216,8 @@ export const orderApi = {
   /**
    * POST /order/{id}/add-charge/
    */
-  addCharge(id: string | number, title: string, amount: number): Promise<ApiEnvelope<BackendOrder>> {
-    return apiRequest<BackendOrder>(`/order/${id}/add-charge/`, {
+  addCharge(id: string | number, title: string, amount: number): Promise<ApiEnvelope<OrderMutationResponse>> {
+    return apiRequest<OrderMutationResponse>(`/order/${id}/add-charge/`, {
       method: 'POST',
       body: JSON.stringify({ title, amount }),
     });
@@ -202,10 +226,10 @@ export const orderApi = {
   /**
    * POST /order/{id}/finish/
    */
-  finish(id: string | number, leaveDebt: boolean = false, payAmount?: number): Promise<ApiEnvelope<null>> {
+  finish(id: string | number, leaveDebt: boolean = false, payAmount?: number): Promise<ApiEnvelope<OrderMutationResponse>> {
     const payload: Record<string, unknown> = { leave_debt: leaveDebt };
     if (payAmount !== undefined) payload.pay_amount = payAmount;
-    return apiRequest<null>(`/order/${id}/finish/`, {
+    return apiRequest<OrderMutationResponse>(`/order/${id}/finish/`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -214,8 +238,8 @@ export const orderApi = {
   /**
    * POST /order/{id}/start-booking/
    */
-  startBooking(id: string | number): Promise<ApiEnvelope<null>> {
-    return apiRequest<null>(`/order/${id}/start-booking/`, {
+  startBooking(id: string | number): Promise<ApiEnvelope<OrderMutationResponse>> {
+    return apiRequest<OrderMutationResponse>(`/order/${id}/start-booking/`, {
       method: 'POST',
     });
   },
@@ -223,8 +247,8 @@ export const orderApi = {
   /**
    * PATCH /order/{id}/update/
    */
-  update(id: string | number, payload: Record<string, unknown>): Promise<ApiEnvelope<BackendOrder>> {
-    return apiRequest<BackendOrder>(`/order/${id}/update/`, {
+  update(id: string | number, payload: Record<string, unknown>): Promise<ApiEnvelope<OrderMutationResponse>> {
+    return apiRequest<OrderMutationResponse>(`/order/${id}/update/`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
@@ -233,8 +257,8 @@ export const orderApi = {
   /**
    * POST /order/{id}/add-bar/
    */
-  addBar(id: string | number, productId: string | number, quantity: number): Promise<ApiEnvelope<BackendOrder>> {
-    return apiRequest<BackendOrder>(`/order/${id}/add-bar/`, {
+  addBar(id: string | number, productId: string | number, quantity: number): Promise<ApiEnvelope<OrderMutationResponse>> {
+    return apiRequest<OrderMutationResponse>(`/order/${id}/add-bar/`, {
       method: 'POST',
       body: JSON.stringify({ product_id: Number(productId), quantity }),
     });

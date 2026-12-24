@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { BellRing, Phone, Clock, Users, DoorClosed, X, Check, CheckCircle2 } from 'lucide-react';
 import { useApp } from '@/app/providers/AppContext';
+import { useClock } from '@/app/providers/ClockContext';
 import { formatBookingDateRelative, formatTime24 } from '@/shared/utils/dateUtils';
 
 export default function BookingReminderModal() {
-  const { activeBookingReminder, dismissBookingReminder, currentTime } = useApp();
+  const { activeBookingReminder, dismissBookingReminder } = useApp();
+  const currentTime = useClock();
   const [copied, setCopied] = useState(false);
 
   if (!activeBookingReminder) return null;

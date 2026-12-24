@@ -62,6 +62,9 @@ class OrderUpdateCrmSyncTests(TestCase):
         }
         res = self.api.patch(f'/order/{self.order.id}/update/', payload, format='json')
         self.assertEqual(res.status_code, 200)
+        self.assertIn('_room', res.data['data'])
+        self.assertIn('_client', res.data['data'])
+        self.assertEqual(res.data['data']['_client']['name'], 'Alisher Karimov')
 
         self.order.refresh_from_db()
         self.client_obj.refresh_from_db()
@@ -183,6 +186,10 @@ class OrderUpdateCrmSyncTests(TestCase):
             format='json',
         )
         self.assertEqual(res_reg.status_code, 200)
+        self.assertIn('id', res_reg.data['data'])
+        self.assertIn('_room', res_reg.data['data'])
+        self.assertIn('_client', res_reg.data['data'])
+        self.assertEqual(res_reg.data['data']['_client']['debt_amount'], 0)
         client.refresh_from_db()
         self.assertEqual(client.debt_amount, 0)
 
@@ -195,6 +202,7 @@ class OrderUpdateCrmSyncTests(TestCase):
         # Click "Keldi" (start-booking)
         res_start = self.api.post(f'/order/{booking.id}/start-booking/')
         self.assertEqual(res_start.status_code, 200)
+        self.assertEqual(res_start.data['data']['_client']['debt_amount'], 150000)
         client.refresh_from_db()
         self.assertEqual(client.debt_amount, 150000)
 

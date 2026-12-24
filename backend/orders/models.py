@@ -26,13 +26,13 @@ class Order(models.Model):
     client_phone = models.CharField(max_length=20)
     room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name='orders')
     order_type = models.CharField(max_length=20, choices=ORDER_TYPE_CHOICES, default='instant')
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active', db_index=True)
     person_count = models.PositiveIntegerField(default=1)
     duration_hours = models.FloatField(default=1.5)
 
-    start_datatime = models.DateTimeField(null=True, blank=True)
+    start_datatime = models.DateTimeField(null=True, blank=True, db_index=True)
     end_datatime = models.DateTimeField(null=True, blank=True)
-    finished_datatime = models.DateTimeField(null=True, blank=True)
+    finished_datatime = models.DateTimeField(null=True, blank=True, db_index=True)
 
     is_exclusive = models.BooleanField(default=False)
     is_vip = models.BooleanField(default=False)
@@ -45,11 +45,16 @@ class Order(models.Model):
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='not_paid')
     description = models.TextField(blank=True, default='')
 
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['status', 'start_datatime']),
+            models.Index(fields=['status', 'finished_datatime']),
+            models.Index(fields=['room', 'status']),
+        ]
 
     def __str__(self):
         return f'Order #{self.id} - {self.client_name} ({self.room.name})'

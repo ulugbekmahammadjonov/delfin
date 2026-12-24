@@ -1,42 +1,54 @@
 import math
 from datetime import datetime
-from django.db.models import Q, Sum, Value
+from django.db import transaction
+from django.db.models import Count, Prefetch, Q, Sum, Value
 from django.db.models.functions import Mod
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.views import APIView
 from core.responses import api_success, api_error
+from orders.models import Order
 from .models import Client
-from .serializers import ClientSerializer
+from .serializers import ClientSerializer, ClientLightSerializer
+
+
+def _orders_prefetch():
+    return Prefetch('orders', queryset=Order.objects.select_related('room'))
 
 
 class ClientListView(APIView):
     def get(self, request):
         params = request.query_params
         is_paginated = 'page' in params or 'page_size' in params
+        is_light = params.get('light') in ('1', 'true', 'yes')
 
         base_qs = Client.objects.all()
 
         if not is_paginated:
-            clients = base_qs.prefetch_related('orders__room').order_by('-visits_count', '-id')
-            serializer = ClientSerializer(clients, many=True)
-            return api_success(data=serializer.data)
+            if is_light:
+                clients = base_qs.annotate(
+                    cancelled_count=Count('orders', filter=Q(orders__status='cancelled'))
+                ).order_by('-visits_count', '-id')
+                return api_success(data=ClientLightSerializer(clients, many=True).data)
+            clients = base_qs.prefetch_related(_orders_prefetch()).order_by('-visits_count', '-id')
+            return api_success(data=ClientSerializer(clients, many=True).data)
 
-        # Summary stats across the full database for KPI cards & tabs
-        stats_bonus = (
-            base_qs.filter(is_blacklisted=False)
-            .annotate(visit_mod=Mod('visits_count', Value(9)))
-            .filter(visit_mod=8)
-            .count()
+        # Single SQL aggregate query for all 6 KPI stats
+        agg = base_qs.annotate(visit_mod=Mod('visits_count', Value(9))).aggregate(
+            total_all=Count('id'),
+            bonus_eligible=Count('id', filter=Q(is_blacklisted=False, visit_mod=8)),
+            most_visits=Count('id', filter=Q(is_blacklisted=False, visits_count__gte=5)),
+            debtors=Count('id', filter=Q(debt_amount__gt=0)),
+            total_debt_sum=Sum('debt_amount', filter=Q(debt_amount__gt=0)),
+            blacklist=Count('id', filter=Q(is_blacklisted=True)),
         )
-        debtors_qs = base_qs.filter(debt_amount__gt=0)
         stats = {
-            'all': base_qs.count(),
-            'bonus_eligible': stats_bonus,
-            'most_visits': base_qs.filter(is_blacklisted=False, visits_count__gte=5).count(),
-            'debtors': debtors_qs.count(),
-            'total_debt_sum': round(float(debtors_qs.aggregate(total=Sum('debt_amount'))['total'] or 0), 2),
-            'blacklist': base_qs.filter(is_blacklisted=True).count(),
+            'all': agg['total_all'] or 0,
+            'bonus_eligible': agg['bonus_eligible'] or 0,
+            'most_visits': agg['most_visits'] or 0,
+            'debtors': agg['debtors'] or 0,
+            'total_debt_sum': round(float(agg['total_debt_sum'] or 0), 2),
+            'blacklist': agg['blacklist'] or 0,
         }
 
         qs = base_qs
@@ -91,7 +103,13 @@ class ClientListView(APIView):
             page_size = 10
         page_size = max(1, min(page_size, 100))
 
-        total_count = qs.count()
+        # Reuse total count from stats when no filter is applied
+        if tab == 'all' and not search and not date_str:
+            total_count = stats['all']
+        elif not search and not date_str and tab in stats:
+            total_count = stats[tab]
+        else:
+            total_count = qs.count()
         total_pages = max(1, math.ceil(total_count / page_size))
 
         try:
@@ -102,7 +120,7 @@ class ClientListView(APIView):
 
         offset = (page - 1) * page_size
         page_items = list(
-            qs.prefetch_related('orders__room')[offset : offset + page_size]
+            qs.prefetch_related(_orders_prefetch())[offset : offset + page_size]
         )
         serializer = ClientSerializer(page_items, many=True)
 
@@ -165,47 +183,48 @@ class ClientDebtView(APIView):
             )
 
         note = str(data.get('note') or '').strip()
-        if action == 'add':
-            client.manual_debt = float(client.manual_debt or 0) + amount
-            if note:
-                prefix = f"[Qarz +{int(amount)}] {note}"
-                client.notes = f"{prefix}\n{client.notes}".strip() if client.notes else prefix
-            client.save(update_fields=['manual_debt', 'notes'])
-            client.recalculate_debt()
-        else:
-            from orders.views import _apply_order_payment, _get_order_unpaid
+        with transaction.atomic():
+            if action == 'add':
+                client.manual_debt = float(client.manual_debt or 0) + amount
+                if note:
+                    prefix = f"[Qarz +{int(amount)}] {note}"
+                    client.notes = f"{prefix}\n{client.notes}".strip() if client.notes else prefix
+                client.save(update_fields=['manual_debt', 'notes'])
+                client.recalculate_debt()
+            else:
+                from orders.views import _apply_order_payment, _get_order_unpaid
 
-            pay_left = amount
-            manual = float(client.manual_debt or 0)
-            if manual > 0:
-                used_manual = min(pay_left, manual)
-                client.manual_debt = round(manual - used_manual, 2)
-                pay_left -= used_manual
+                pay_left = amount
+                manual = float(client.manual_debt or 0)
+                if manual > 0:
+                    used_manual = min(pay_left, manual)
+                    client.manual_debt = round(manual - used_manual, 2)
+                    pay_left -= used_manual
 
-            if pay_left > 0.001:
-                for o in client.orders.exclude(status__in=['cancelled', 'booking']).order_by('created_at', 'id'):
-                    due = _get_order_unpaid(o)
-                    if due <= 0:
-                        continue
-                    applied = min(pay_left, due)
-                    _apply_order_payment(o, applied)
-                    o.save(
-                        update_fields=[
-                            'price',
-                            'payment_amount',
-                            'payment_status',
-                            'extra_debt',
-                            'updated_at',
-                        ]
-                    )
-                    pay_left -= applied
-                    if pay_left <= 0.001:
-                        break
+                if pay_left > 0.001:
+                    for o in client.orders.exclude(status__in=['cancelled', 'booking']).order_by('created_at', 'id'):
+                        due = _get_order_unpaid(o)
+                        if due <= 0:
+                            continue
+                        applied = min(pay_left, due)
+                        _apply_order_payment(o, applied)
+                        o.save(
+                            update_fields=[
+                                'price',
+                                'payment_amount',
+                                'payment_status',
+                                'extra_debt',
+                                'updated_at',
+                            ]
+                        )
+                        pay_left -= applied
+                        if pay_left <= 0.001:
+                            break
 
-            if note:
-                prefix = f"[To'lov -{int(amount)}] {note}"
-                client.notes = f"{prefix}\n{client.notes}".strip() if client.notes else prefix
-            client.save(update_fields=['manual_debt', 'notes'])
-            client.recalculate_debt()
+                if note:
+                    prefix = f"[To'lov -{int(amount)}] {note}"
+                    client.notes = f"{prefix}\n{client.notes}".strip() if client.notes else prefix
+                client.save(update_fields=['manual_debt', 'notes'])
+                client.recalculate_debt()
 
         return api_success(data=ClientSerializer(client).data)
