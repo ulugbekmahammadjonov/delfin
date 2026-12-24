@@ -4,6 +4,7 @@ import {
   tokenStorage,
   registerUnauthorizedHandler,
   StoredAuthUser,
+  queryClient,
 } from '@/shared/api';
 
 export interface AuthContextType {
@@ -58,6 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearSession = useCallback(() => {
     tokenStorage.clear();
+    queryClient.clear();
     setUser(null);
     setIsAuthenticated(false);
   }, []);

@@ -44,7 +44,8 @@ export const clientApi = {
     return apiRequest<any[]>(light ? '/client/list/?light=1' : '/client/list/', { method: 'GET' });
   },
   getPaginatedList(
-    params: PaginatedClientsParams = {}
+    params: PaginatedClientsParams = {},
+    signal?: AbortSignal
   ): Promise<ApiEnvelope<PaginatedClientsResponse>> {
     const query = new URLSearchParams();
     query.set('page', String(params.page ?? 1));
@@ -54,6 +55,7 @@ export const clientApi = {
     if (params.date?.trim()) query.set('date', params.date.trim());
     return apiRequest<PaginatedClientsResponse>(`/client/list/?${query.toString()}`, {
       method: 'GET',
+      signal,
     });
   },
   blacklist(id: string | number, reason: string): Promise<ApiEnvelope<any>> {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp, useAuth, useClock } from '@/app/providers';
-import { clientApi, mapBackendClient } from '@/shared/api';
+import { clientApi, mapBackendClient, queryClient, queryKeys } from '@/shared/api';
 import { Client, Session, PaymentStatus, SessionType } from '@/shared/types';
 import { formatTime24, formatSum, getCurrentDateString, formatDateDDMMYYYY, formatBookingDateRelative } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
@@ -228,12 +228,21 @@ export default function RegistrationView() {
         setIsSearchingPhone(true);
         const reqId = ++phoneReqSeqRef.current;
         phoneSearchTimerRef.current = window.setTimeout(() => {
-          clientApi
-            .getPaginatedList({ page: 1, pageSize: 15, search: digits })
-            .then((res) => {
+          queryClient
+            .fetchQuery({
+              queryKey: queryKeys.clientsSearch(digits),
+              staleTime: 60_000,
+              queryFn: async ({ signal }) => {
+                const res = await clientApi.getPaginatedList(
+                  { page: 1, pageSize: 15, search: digits },
+                  signal
+                );
+                const results = res?.data?.results;
+                return Array.isArray(results) ? results.map(mapBackendClient) : [];
+              },
+            })
+            .then((matches) => {
               if (reqId !== phoneReqSeqRef.current) return;
-              const results = res?.data?.results;
-              const matches = Array.isArray(results) ? results.map(mapBackendClient) : [];
               applyPhoneMatches(matches);
             })
             .catch(() => {
@@ -290,12 +299,21 @@ export default function RegistrationView() {
         setIsSearchingName(true);
         const reqId = ++nameReqSeqRef.current;
         nameSearchTimerRef.current = window.setTimeout(() => {
-          clientApi
-            .getPaginatedList({ page: 1, pageSize: 15, search: q })
-            .then((res) => {
+          queryClient
+            .fetchQuery({
+              queryKey: queryKeys.clientsSearch(q),
+              staleTime: 60_000,
+              queryFn: async ({ signal }) => {
+                const res = await clientApi.getPaginatedList(
+                  { page: 1, pageSize: 15, search: q },
+                  signal
+                );
+                const results = res?.data?.results;
+                return Array.isArray(results) ? results.map(mapBackendClient) : [];
+              },
+            })
+            .then((matches) => {
               if (reqId !== nameReqSeqRef.current) return;
-              const results = res?.data?.results;
-              const matches = Array.isArray(results) ? results.map(mapBackendClient) : [];
               setNameSuggestions(matches);
               setIsNameSuggestionsOpen(matches.length > 0);
             })

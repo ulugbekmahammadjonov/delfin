@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useApp, useAuth } from '@/app/providers';
-import { clientApi, mapBackendClient, ClientListStats } from '@/shared/api';
+import { clientApi, mapBackendClient, queryClient, queryKeys } from '@/shared/api';
 import { Client } from '@/shared/types';
 import { formatTime24, formatSum, formatDateDDMMYYYY } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
@@ -40,17 +41,9 @@ export default function CrmView() {
   // Date filter state: specific date string YYYY-MM-DD
   const [selectedDate, setSelectedDate] = useState<string>('');
 
-  // Server-side pagination state
+  // Server-side pagination state (cached via React Query)
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
-  const [pagedClients, setPagedClients] = useState<Client[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
-  const [totalPages, setTotalPages] = useState<number>(1);
-  const [serverStats, setServerStats] = useState<ClientListStats | null>(null);
-  const [isLoadingPage, setIsLoadingPage] = useState<boolean>(false);
-  const [pageError, setPageError] = useState<string | null>(null);
-  const [reloadTick, setReloadTick] = useState<number>(0);
-  const requestSeqRef = useRef<number>(0);
 
   // Modals state
   const [detailClient, setDetailClient] = useState<Client | null>(null);
@@ -75,46 +68,63 @@ export default function CrmView() {
     setPage(1);
   }, [activeTab, debouncedSearch, selectedDate, pageSize]);
 
-  // Load paginated clients from backend when authenticated
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    const reqId = ++requestSeqRef.current;
-    setIsLoadingPage(true);
-    setPageError(null);
+  const queryParams = {
+    page,
+    pageSize,
+    search: debouncedSearch,
+    tab: activeTab,
+    date: selectedDate,
+  };
 
-    clientApi
-      .getPaginatedList({
-        page,
-        pageSize,
-        search: debouncedSearch,
-        tab: activeTab,
-        date: selectedDate,
-      })
-      .then((res) => {
-        if (reqId !== requestSeqRef.current) return;
-        const payload = res?.data;
-        if (payload && Array.isArray(payload.results)) {
-          setPagedClients(payload.results.map(mapBackendClient));
-          setTotalCount(Number(payload.count) || 0);
-          setTotalPages(Math.max(1, Number(payload.total_pages) || 1));
-          if (payload.page && payload.page !== page) {
-            setPage(payload.page);
-          }
-          if (payload.stats) {
-            setServerStats(payload.stats);
-          }
-        }
-      })
-      .catch((err) => {
-        if (reqId !== requestSeqRef.current) return;
-        setPageError(err instanceof Error ? err.message : "Mijozlar ro'yxatini yuklashda xatolik");
-      })
-      .finally(() => {
-        if (reqId === requestSeqRef.current) {
-          setIsLoadingPage(false);
-        }
-      });
-  }, [isAuthenticated, page, pageSize, debouncedSearch, activeTab, selectedDate, reloadTick]);
+  const {
+    data: pagedPayload,
+    isFetching: isLoadingPage,
+    isPlaceholderData,
+    error: queryError,
+    refetch: refetchPage,
+  } = useQuery({
+    queryKey: queryKeys.clientsPaginated(queryParams),
+    queryFn: async ({ signal }) => {
+      const res = await clientApi.getPaginatedList(queryParams, signal);
+      const payload = res?.data;
+      if (!payload || !Array.isArray(payload.results)) {
+        return {
+          results: [] as Client[],
+          count: 0,
+          page: 1,
+          page_size: pageSize,
+          total_pages: 1,
+          has_next: false,
+          has_prev: false,
+          stats: null,
+        };
+      }
+      return {
+        ...payload,
+        results: payload.results.map(mapBackendClient),
+      };
+    },
+    enabled: isAuthenticated,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+
+  const pagedClients = pagedPayload?.results ?? [];
+  const totalCount = Number(pagedPayload?.count) || 0;
+  const totalPages = Math.max(1, Number(pagedPayload?.total_pages) || 1);
+  const serverStats = pagedPayload?.stats ?? null;
+  const pageError = queryError instanceof Error ? queryError.message : null;
+
+  useEffect(() => {
+    if (
+      !isPlaceholderData &&
+      !isLoadingPage &&
+      pagedPayload?.page &&
+      pagedPayload.page !== page
+    ) {
+      setPage(pagedPayload.page);
+    }
+  }, [isPlaceholderData, isLoadingPage, pagedPayload?.page, page]);
 
   // Keep open detail modal synced with fresh data
   useEffect(() => {
@@ -149,7 +159,7 @@ export default function CrmView() {
         debtNoteInput.trim()
       );
       setDebtModal(null);
-      setReloadTick((t) => t + 1);
+      queryClient.invalidateQueries({ queryKey: queryKeys.clientsPaginatedAll });
     } catch (err) {
       setDebtError(err instanceof Error ? err.message : "Amalni bajarishda xatolik");
     } finally {
@@ -248,13 +258,17 @@ export default function CrmView() {
     const targetId = selectedClientForBlacklist.id;
     const reason = blacklistReasonInput.trim();
     addToBlacklist(targetId, reason);
-    setPagedClients((prev) =>
-      prev.map((c) =>
-        c.id === targetId
-          ? { ...c, isBlacklisted: true, blacklistReason: reason, status: "Qora ro'yxat" }
-          : c
-      )
-    );
+    queryClient.setQueriesData<any>({ queryKey: queryKeys.clientsPaginatedAll }, (old: any) => {
+      if (!old || !Array.isArray(old.results)) return old;
+      return {
+        ...old,
+        results: old.results.map((c: Client) =>
+          c.id === targetId
+            ? { ...c, isBlacklisted: true, blacklistReason: reason, status: "Qora ro'yxat" }
+            : c
+        ),
+      };
+    });
     if (detailClient && detailClient.id === targetId) {
       setDetailClient({
         ...detailClient,
@@ -265,23 +279,26 @@ export default function CrmView() {
     }
     setSelectedClientForBlacklist(null);
     setBlacklistReasonInput('');
-    window.setTimeout(() => setReloadTick((t) => t + 1), 400);
   };
 
   const handleRemoveBlacklistDirect = (clientId: string) => {
     removeFromBlacklist(clientId);
-    setPagedClients((prev) =>
-      prev.map((c) =>
-        c.id === clientId
-          ? {
-              ...c,
-              isBlacklisted: false,
-              blacklistReason: null,
-              status: c.visitsCount >= 3 ? 'Doimiy mijoz' : 'Yangi mijoz',
-            }
-          : c
-      )
-    );
+    queryClient.setQueriesData<any>({ queryKey: queryKeys.clientsPaginatedAll }, (old: any) => {
+      if (!old || !Array.isArray(old.results)) return old;
+      return {
+        ...old,
+        results: old.results.map((c: Client) =>
+          c.id === clientId
+            ? {
+                ...c,
+                isBlacklisted: false,
+                blacklistReason: null,
+                status: c.visitsCount >= 3 ? 'Doimiy mijoz' : 'Yangi mijoz',
+              }
+            : c
+        ),
+      };
+    });
     if (detailClient && detailClient.id === clientId) {
       setDetailClient({
         ...detailClient,
@@ -290,7 +307,6 @@ export default function CrmView() {
         status: detailClient.visitsCount >= 3 ? 'Doimiy mijoz' : 'Yangi mijoz',
       });
     }
-    window.setTimeout(() => setReloadTick((t) => t + 1), 400);
   };
 
   return (
@@ -540,7 +556,7 @@ export default function CrmView() {
           <span>{pageError}</span>
           <button
             type="button"
-            onClick={() => setReloadTick((t) => t + 1)}
+            onClick={() => refetchPage()}
             className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-500"
           >
             Qayta urinish

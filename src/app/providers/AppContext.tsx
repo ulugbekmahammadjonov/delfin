@@ -1,7 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { useAuth } from './AuthContext';
 import {
+  queryClient,
+  queryKeys,
   orderApi,
   mapBackendOrderToSession,
   OrderMutationResponse,
@@ -74,7 +77,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, user } = useAuth();
-  const [isOrdersLoading, setIsOrdersLoading] = useState<boolean>(false);
   const [ordersError, setOrdersError] = useState<string | null>(null);
 
   // Settings
@@ -134,18 +136,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     navigate(pathToTab[tab] || '/');
   };
 
-  // Core Data States with persistence
-  const [tariffs, setTariffsState] = useState<Tariffs>(() => loadLocal('tariffs', initialTariffs));
-  const setTariffs: React.Dispatch<React.SetStateAction<Tariffs>> = (value) => {
-    setTariffsState((prev) => {
-      const next = typeof value === 'function' ? value(prev) : value;
-      if (isAuthenticated) {
-        settingsApi.updateTariffs(next).catch((e) => console.warn('Tariff sync failed:', e));
-      }
-      return next;
-    });
-  };
-  const [rooms, setRooms] = useState<Room[]>(() => {
+  // Core Data States with localStorage fallback + React Query server-state cache
+  const [localTariffs, setLocalTariffs] = useState<Tariffs>(() => loadLocal('tariffs', initialTariffs));
+  const [localRooms, setLocalRooms] = useState<Room[]>(() => {
     const loaded = loadLocal<Room[]>('rooms', []);
     if (loaded && loaded.length > 0) {
       return loaded.map((r) => {
@@ -159,7 +152,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     return isAuthenticated || localStorage.getItem('delfin_access_token') ? [] : getFreshRooms();
   });
-  const [clients, setClients] = useState<Client[]>(() => {
+  const [localClients, setLocalClients] = useState<Client[]>(() => {
     const loaded = loadLocal<Client[]>('clients', []);
     if (loaded && loaded.length > 0 && loaded.some((c) => c.visitsHistory && c.visitsHistory.length > 0)) {
       return loaded.map((c) => ({
@@ -175,8 +168,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     return initialClients;
   });
-  const [products, setProducts] = useState<Product[]>(() => loadLocal('products', initialProducts));
-  const [sessions, setSessions] = useState<Session[]>(() => {
+  const [localProducts, setLocalProducts] = useState<Product[]>(() => loadLocal('products', initialProducts));
+  const [localSessions, setLocalSessions] = useState<Session[]>(() => {
     const hasSavedSessions = localStorage.getItem('delfin_sessions') !== null;
     if (hasSavedSessions) {
       const loaded = loadLocal<Session[]>('sessions', []);
@@ -190,17 +183,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     return isAuthenticated || localStorage.getItem('delfin_access_token') ? [] : getFreshSessions();
   });
-  const [expenses, setExpenses] = useState<Expense[]>(() => loadLocal('expenses', initialExpenses));
-  const [actionLogs, setActionLogs] = useState<ActionLog[]>(() => loadLocal('actionLogs', initialActionLogs));
+  const [localExpenses, setLocalExpenses] = useState<Expense[]>(() => loadLocal('expenses', initialExpenses));
+  const [localActionLogs, setLocalActionLogs] = useState<ActionLog[]>(() => loadLocal('actionLogs', initialActionLogs));
 
   // Staff & Payroll state
   const [defaultStaffHourlyRate, setDefaultStaffHourlyRateState] = useState<number>(() =>
     loadLocal('staff_hourly_rate', 20000)
   );
-  const [staffMembers, setStaffMembers] = useState<StaffMember[]>(() =>
+  const [localStaffMembers, setLocalStaffMembers] = useState<StaffMember[]>(() =>
     loadLocal('staff_members', initialStaffMembers)
   );
-  const [staffShifts, setStaffShifts] = useState<StaffShiftRecord[]>(() =>
+  const [localStaffShifts, setLocalStaffShifts] = useState<StaffShiftRecord[]>(() =>
     loadLocal('staff_shifts', initialStaffShifts)
   );
   const [staffBonusConfig, setStaffBonusConfigState] = useState<StaffBonusConfig>(() =>
@@ -211,6 +204,224 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       bonusHourlyRate: 25000,
     })
   );
+
+  // Modals (placed before lazy queries so activeBarOrderSession / isShiftModalOpen can gate fetching)
+  const [activeReceiptSession, setActiveReceiptSession] = useState<Session | null>(null);
+  const [activeBarOrderSession, setActiveBarOrderSession] = useState<Session | null>(null);
+  const [isShiftModalOpen, setIsShiftModalOpen] = useState<boolean>(false);
+
+  // Global React Query caches (loaded on auth, kept fresh in background)
+  const ordersQuery = useQuery({
+    queryKey: queryKeys.orders,
+    queryFn: async () => {
+      const res: any = await orderApi.getList();
+      const rawData = res?.data ?? res;
+      const rawList = Array.isArray(rawData)
+        ? rawData
+        : Array.isArray(rawData?.results)
+        ? rawData.results
+        : [];
+      return rawList.map(mapBackendOrderToSession) as Session[];
+    },
+    enabled: isAuthenticated,
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+  });
+
+  const roomsQuery = useQuery({
+    queryKey: queryKeys.rooms,
+    queryFn: async () => {
+      const res: any = await roomsApi.getList();
+      const rawData = res?.data ?? res;
+      const list = Array.isArray(rawData)
+        ? rawData
+        : Array.isArray(rawData?.results)
+        ? rawData.results
+        : [];
+      return list
+        .map((item: any) => mapBackendRoomToRoom(item))
+        .filter((r: Room) => r.isActive !== false) as Room[];
+    },
+    enabled: isAuthenticated,
+    staleTime: 30_000,
+  });
+
+  const clientsQuery = useQuery({
+    queryKey: queryKeys.clientsLight,
+    queryFn: async () => {
+      const res = await clientApi.getList(true);
+      return Array.isArray(res?.data) ? res.data.map(mapBackendClient) : [];
+    },
+    enabled: isAuthenticated,
+    staleTime: 60_000,
+  });
+
+  const tariffsQuery = useQuery({
+    queryKey: queryKeys.tariffs,
+    queryFn: async () => {
+      const res = await settingsApi.getTariffs();
+      return res?.data ? mapBackendTariffs(res.data) : null;
+    },
+    enabled: isAuthenticated,
+    staleTime: 5 * 60_000,
+  });
+
+  // Page-scoped lazy React Query caches (fetched only when needed, cached afterwards)
+  const productsQuery = useQuery({
+    queryKey: queryKeys.products,
+    queryFn: async () => {
+      const res = await productsApi.getList();
+      return Array.isArray(res?.data) ? res.data.map(mapBackendProduct) : [];
+    },
+    enabled: isAuthenticated && (currentTab === 'minibar' || Boolean(activeBarOrderSession)),
+    staleTime: 2 * 60_000,
+  });
+
+  const expensesQuery = useQuery({
+    queryKey: queryKeys.expenses,
+    queryFn: async () => {
+      const res = await cashierApi.getExpenses();
+      return Array.isArray(res?.data) ? res.data.map(mapBackendExpense) : [];
+    },
+    enabled: isAuthenticated && (currentTab === 'cashier' || currentTab === 'staff' || isShiftModalOpen),
+    staleTime: 60_000,
+  });
+
+  const staffMembersQuery = useQuery({
+    queryKey: queryKeys.staffMembers,
+    queryFn: async () => {
+      const res = await staffApi.getMembers();
+      return Array.isArray(res?.data) ? res.data.map(mapBackendStaffMember) : [];
+    },
+    enabled: isAuthenticated && currentTab === 'staff',
+    staleTime: 2 * 60_000,
+  });
+
+  const staffShiftsQuery = useQuery({
+    queryKey: queryKeys.staffShifts,
+    queryFn: async () => {
+      const res = await staffApi.getShifts();
+      return Array.isArray(res?.data) ? res.data.map(mapBackendStaffShift) : [];
+    },
+    enabled: isAuthenticated && currentTab === 'staff',
+    staleTime: 2 * 60_000,
+  });
+
+  const payrollQuery = useQuery({
+    queryKey: queryKeys.payroll,
+    queryFn: async () => {
+      const res = await settingsApi.getPayroll();
+      return res?.data ?? null;
+    },
+    enabled: isAuthenticated && (currentTab === 'staff' || currentTab === 'settings'),
+    staleTime: 5 * 60_000,
+  });
+
+  const logsQuery = useQuery({
+    queryKey: queryKeys.logs,
+    queryFn: async () => {
+      const res = await settingsApi.getLogs();
+      return Array.isArray(res?.data) ? res.data.map(mapBackendActionLog) : [];
+    },
+    enabled: isAuthenticated && currentTab === 'settings',
+    staleTime: 60_000,
+  });
+
+  // Sync payroll config from cached query when available
+  useEffect(() => {
+    const data = payrollQuery.data;
+    if (!data) return;
+    setDefaultStaffHourlyRateState(Number(data.default_hourly_rate) || 20000);
+    setStaffBonusConfigState({
+      enabled: Boolean(data.bonus_enabled),
+      startTime: data.bonus_start_time || '20:00',
+      endTime: data.bonus_end_time || '06:00',
+      bonusHourlyRate: Number(data.bonus_hourly_rate) || 25000,
+    });
+  }, [payrollQuery.data]);
+
+  // Unified read values (React Query cache is primary when authenticated)
+  const sessions = isAuthenticated ? (ordersQuery.data ?? localSessions) : localSessions;
+  const rooms = isAuthenticated ? (roomsQuery.data ?? localRooms) : localRooms;
+  const clients = isAuthenticated ? (clientsQuery.data ?? localClients) : localClients;
+  const tariffs = isAuthenticated ? (tariffsQuery.data ?? localTariffs) : localTariffs;
+  const products = isAuthenticated ? (productsQuery.data ?? localProducts) : localProducts;
+  const expenses = isAuthenticated ? (expensesQuery.data ?? localExpenses) : localExpenses;
+  const staffMembers = isAuthenticated ? (staffMembersQuery.data ?? localStaffMembers) : localStaffMembers;
+  const staffShifts = isAuthenticated ? (staffShiftsQuery.data ?? localStaffShifts) : localStaffShifts;
+  const actionLogs = isAuthenticated ? (logsQuery.data ?? localActionLogs) : localActionLogs;
+  const isOrdersLoading = isAuthenticated ? (ordersQuery.isLoading || ordersQuery.isFetching) : false;
+
+  useEffect(() => {
+    if (ordersQuery.error) {
+      setOrdersError(
+        ordersQuery.error instanceof Error
+          ? ordersQuery.error.message
+          : "Buyurtmalar ro'yxatini yuklashda xatolik"
+      );
+    } else if (roomsQuery.error) {
+      setOrdersError(
+        roomsQuery.error instanceof Error
+          ? `Saunalar yuklanmadi: ${roomsQuery.error.message}`
+          : "Xonalar ro'yxatini yuklashda xatolik"
+      );
+    }
+  }, [ordersQuery.error, roomsQuery.error]);
+
+  // Unified state setters (write to React Query cache when authenticated; skip partial writes to unloaded lazy caches)
+  const createCachedSetter = useCallback(
+    <T,>(
+      key: readonly unknown[],
+      fallbackRef: { current: T },
+      setLocal: React.Dispatch<React.SetStateAction<T>>,
+      skipIfUnloaded: boolean = false
+    ): React.Dispatch<React.SetStateAction<T>> =>
+      (updater) => {
+        if (isAuthenticated) {
+          if (skipIfUnloaded && queryClient.getQueryData(key) === undefined) {
+            setLocal(updater);
+            return;
+          }
+          queryClient.setQueryData<T>(key, (old) => {
+            const base = old !== undefined ? old : fallbackRef.current;
+            return typeof updater === 'function' ? (updater as (prev: T) => T)(base) : updater;
+          });
+        } else {
+          setLocal(updater);
+        }
+      },
+    [isAuthenticated]
+  );
+
+  const localSessionsRef = useRef(localSessions); localSessionsRef.current = localSessions;
+  const localRoomsRef = useRef(localRooms); localRoomsRef.current = localRooms;
+  const localClientsRef = useRef(localClients); localClientsRef.current = localClients;
+  const localProductsRef = useRef(localProducts); localProductsRef.current = localProducts;
+  const localExpensesRef = useRef(localExpenses); localExpensesRef.current = localExpenses;
+  const localStaffMembersRef = useRef(localStaffMembers); localStaffMembersRef.current = localStaffMembers;
+  const localStaffShiftsRef = useRef(localStaffShifts); localStaffShiftsRef.current = localStaffShifts;
+  const localActionLogsRef = useRef(localActionLogs); localActionLogsRef.current = localActionLogs;
+  const localTariffsRef = useRef(localTariffs); localTariffsRef.current = localTariffs;
+
+  const setSessions = createCachedSetter(queryKeys.orders, localSessionsRef, setLocalSessions);
+  const setRooms = createCachedSetter(queryKeys.rooms, localRoomsRef, setLocalRooms);
+  const setClients = createCachedSetter(queryKeys.clientsLight, localClientsRef, setLocalClients);
+  const setProducts = createCachedSetter(queryKeys.products, localProductsRef, setLocalProducts, true);
+  const setExpenses = createCachedSetter(queryKeys.expenses, localExpensesRef, setLocalExpenses, true);
+  const setStaffMembers = createCachedSetter(queryKeys.staffMembers, localStaffMembersRef, setLocalStaffMembers, true);
+  const setStaffShifts = createCachedSetter(queryKeys.staffShifts, localStaffShiftsRef, setLocalStaffShifts, true);
+  const setActionLogs = createCachedSetter(queryKeys.logs, localActionLogsRef, setLocalActionLogs, true);
+  const setTariffsState = createCachedSetter(queryKeys.tariffs, localTariffsRef, setLocalTariffs);
+
+  const setTariffs: React.Dispatch<React.SetStateAction<Tariffs>> = (value) => {
+    setTariffsState((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      if (isAuthenticated) {
+        settingsApi.updateTariffs(next).catch((e) => console.warn('Tariff sync failed:', e));
+      }
+      return next;
+    });
+  };
 
   // Sync to LocalStorage if autoPersist is true
   useEffect(() => { saveLocal('darkMode', isDarkMode); }, [isDarkMode]);
@@ -299,9 +510,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     soundManager.playSuccess();
   };
 
-  // Modals
-  const [activeReceiptSession, setActiveReceiptSession] = useState<Session | null>(null);
-  const [activeBarOrderSession, setActiveBarOrderSession] = useState<Session | null>(null);
+  // Reminder Modals
   const [activeBookingReminder, setActiveBookingReminder] = useState<Session | null>(null);
   const [remindedBookingIds, setRemindedBookingIds] = useState<Set<string>>(() => {
     const saved = loadLocal<string[]>('reminded_bookings', []);
@@ -320,7 +529,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const saved = loadLocal<Record<string, number>>('snoozed_ending_sessions', {});
     return saved && typeof saved === 'object' ? saved : {};
   });
-  const [isShiftModalOpen, setIsShiftModalOpen] = useState<boolean>(false);
   const [quickRegPrefill, setQuickRegPrefill] = useState<any>(null);
 
   // Overtime & reminder check refs (no 1-second full-app re-render!)
@@ -569,9 +777,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
+      // Mark secondary page caches stale so they refetch cleanly when viewed (or immediately if active)
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboardAll });
+      queryClient.invalidateQueries({ queryKey: queryKeys.clientsPaginatedAll });
+      queryClient.invalidateQueries({ queryKey: queryKeys.cashierSummary });
+
       return mappedSession;
     },
-    [sortSessionsList]
+    [sortSessionsList, setSessions, setRooms, setClients, setProducts]
   );
 
   const addProduct = async (prodData: Omit<Product, 'id'>) => {
@@ -780,105 +993,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshClients = useCallback(async () => {
     if (!isAuthenticated) return;
-    try {
-      const res = await clientApi.getList(true);
-      if (Array.isArray(res?.data)) setClients(res.data.map(mapBackendClient));
-    } catch {
-      // ignore silent refresh error
-    }
+    await queryClient.invalidateQueries({ queryKey: queryKeys.clientsLight });
   }, [isAuthenticated]);
 
   const refreshRooms = useCallback(async () => {
     if (!isAuthenticated) return;
-    try {
-      const res: any = await roomsApi.getList();
-      const rawData = res?.data ?? res;
-      const list = Array.isArray(rawData)
-        ? rawData
-        : Array.isArray(rawData?.results)
-        ? rawData.results
-        : [];
-
-      const mappedRooms = list
-        .map((item: any) => mapBackendRoomToRoom(item))
-        .filter((r: Room) => r.isActive !== false);
-
-      setRooms(mappedRooms);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Xonalar ro'yxatini yuklashda xatolik";
-      console.error('Rooms list fetch error:', err);
-      setOrdersError((prev) => prev || `Saunalar yuklanmadi: ${msg}`);
-    }
+    await queryClient.invalidateQueries({ queryKey: queryKeys.rooms });
   }, [isAuthenticated]);
 
   const refreshOrders = useCallback(async () => {
     if (!isAuthenticated) return;
-    setIsOrdersLoading(true);
     setOrdersError(null);
-    try {
-      const res: any = await orderApi.getList();
-      const rawData = res?.data ?? res;
-      const rawList = Array.isArray(rawData)
-        ? rawData
-        : Array.isArray(rawData?.results)
-        ? rawData.results
-        : [];
-      const mapped = rawList.map(mapBackendOrderToSession);
-      setSessions(mapped);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Buyurtmalar ro'yxatini yuklashda xatolik";
-      setOrdersError(msg);
-    } finally {
-      setIsOrdersLoading(false);
-    }
+    await queryClient.refetchQueries({ queryKey: queryKeys.orders });
   }, [isAuthenticated]);
-
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    refreshRooms();
-    refreshOrders();
-
-    // Load CRM (lightweight), Mini-bar, Cashier, Staff, Settings & Logs from backend
-    clientApi.getList(true).then((res) => {
-      if (Array.isArray(res?.data)) setClients(res.data.map(mapBackendClient));
-    }).catch(() => {});
-
-    productsApi.getList().then((res) => {
-      if (Array.isArray(res?.data)) setProducts(res.data.map(mapBackendProduct));
-    }).catch(() => {});
-
-    cashierApi.getExpenses().then((res) => {
-      if (Array.isArray(res?.data)) setExpenses(res.data.map(mapBackendExpense));
-    }).catch(() => {});
-
-    staffApi.getMembers().then((res) => {
-      if (Array.isArray(res?.data)) setStaffMembers(res.data.map(mapBackendStaffMember));
-    }).catch(() => {});
-
-    staffApi.getShifts().then((res) => {
-      if (Array.isArray(res?.data)) setStaffShifts(res.data.map(mapBackendStaffShift));
-    }).catch(() => {});
-
-    settingsApi.getTariffs().then((res) => {
-      if (res?.data) setTariffsState(mapBackendTariffs(res.data));
-    }).catch(() => {});
-
-    settingsApi.getPayroll().then((res) => {
-      if (res?.data) {
-        setDefaultStaffHourlyRateState(Number(res.data.default_hourly_rate) || 20000);
-        setStaffBonusConfigState({
-          enabled: Boolean(res.data.bonus_enabled),
-          startTime: res.data.bonus_start_time || '20:00',
-          endTime: res.data.bonus_end_time || '06:00',
-          bonusHourlyRate: Number(res.data.bonus_hourly_rate) || 25000,
-        });
-      }
-    }).catch(() => {});
-
-    settingsApi.getLogs().then((res) => {
-      if (Array.isArray(res?.data)) setActionLogs(res.data.map(mapBackendActionLog));
-    }).catch(() => {});
-  }, [isAuthenticated, refreshRooms, refreshOrders]);
 
   const clearEndingReminderState = (sessionId: string) => {
     setAcknowledgedEndingIds((prev) => {
@@ -1465,6 +1592,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const updated = mapBackendClient(res.data);
           setClients((prev) => prev.map((c) => (c.id === clientId ? updated : c)));
         }
+        queryClient.invalidateQueries({ queryKey: queryKeys.clientsPaginatedAll });
       }).catch(() => {});
     }
     setClients((prev) =>
@@ -1485,6 +1613,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const updated = mapBackendClient(res.data);
           setClients((prev) => prev.map((c) => (c.id === clientId ? updated : c)));
         }
+        queryClient.invalidateQueries({ queryKey: queryKeys.clientsPaginatedAll });
       }).catch(() => {});
     }
     setClients((prev) =>
@@ -1522,6 +1651,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else {
         await refreshClients();
       }
+      queryClient.invalidateQueries({ queryKey: queryKeys.clientsPaginatedAll });
     } else {
       setClients((prev) =>
         prev.map((c) => {
@@ -1579,6 +1709,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const saved = mapBackendExpense(res.data);
           setExpenses((prev) => [saved, ...prev.filter((e) => e.id !== newExp.id)]);
         }
+        queryClient.invalidateQueries({ queryKey: queryKeys.cashierSummary });
       }).catch(() => {});
     }
     addLog(`Xarajat kiritildi: ${newExp.category} - ${formatSum(newExp.amount)} so'm (${newExp.note})`);
@@ -1683,9 +1814,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const saved = mapBackendStaffShift(res.data);
           setStaffShifts((prev) => [saved, ...prev.filter((s) => s.id !== newShift.id)]);
           if (advance > 0 && syncToCashier) {
-            cashierApi.getExpenses().then((expRes) => {
-              if (Array.isArray(expRes?.data)) setExpenses(expRes.data.map(mapBackendExpense));
-            }).catch(() => {});
+            queryClient.invalidateQueries({ queryKey: queryKeys.cashierAll });
           }
         }
       }).catch(() => {});

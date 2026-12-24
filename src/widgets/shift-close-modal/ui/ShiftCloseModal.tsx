@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp, useAuth } from '@/app/providers';
-import { cashierApi } from '@/shared/api';
+import { cashierApi, queryClient, queryKeys } from '@/shared/api';
 import { formatSum } from '@/shared/utils/dateUtils';
 import { X, CheckCircle2, FileText, ArrowRight, Printer } from 'lucide-react';
 
@@ -27,6 +27,8 @@ export default function ShiftCloseModal() {
     if (isAuthenticated) {
       try {
         await cashierApi.closeShift(shiftNotes);
+        queryClient.invalidateQueries({ queryKey: queryKeys.cashierAll });
+        queryClient.invalidateQueries({ queryKey: queryKeys.dashboardAll });
       } catch (err) {
         console.warn('Close shift API error:', err);
       }
