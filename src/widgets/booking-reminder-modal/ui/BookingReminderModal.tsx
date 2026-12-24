@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BellRing, Phone, PhoneCall, Clock, Users, DoorClosed, X, Check } from 'lucide-react';
+import { BellRing, Phone, Clock, Users, DoorClosed, X, Check, CheckCircle2 } from 'lucide-react';
 import { useApp } from '@/app/providers/AppContext';
 import { formatBookingDateRelative, formatTime24 } from '@/shared/utils/dateUtils';
 
@@ -17,7 +17,6 @@ export default function BookingReminderModal() {
 
   const formattedDate = formatBookingDateRelative(session.bookingDate, session.startTime);
   const formattedTime = formatTime24(session.bookingTime || session.startTime);
-  const cleanTel = (session.phone || '').replace(/[^\d+]/g, '');
 
   const handleCopyPhone = () => {
     if (!session.phone) return;
@@ -28,7 +27,7 @@ export default function BookingReminderModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-150">
       <div className="bg-white dark:bg-slate-900 border-2 border-amber-400 dark:border-amber-500 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-4 flex items-center justify-between text-white">
@@ -42,8 +41,8 @@ export default function BookingReminderModal() {
               </h3>
               <p className="text-xs text-amber-50 font-semibold">
                 {minsLeft > 0
-                  ? `Kelishiga ${minsLeft} daqiqa qoldi — mijozga qo'ng'iroq qiling`
-                  : "Kelish vaqti bo'ldi — mijozga qo'ng'iroq qiling"}
+                  ? `Kelishiga ${minsLeft} daqiqa qoldi`
+                  : "Kelish vaqti bo'ldi"}
               </p>
             </div>
           </div>
@@ -51,7 +50,7 @@ export default function BookingReminderModal() {
             type="button"
             onClick={() => dismissBookingReminder(false)}
             className="p-1 rounded-lg hover:bg-white/20 transition-colors"
-            title="Yopish"
+            title="5 daqiqadan keyin qayta eslatish"
           >
             <X className="w-5 h-5" />
           </button>
@@ -59,6 +58,13 @@ export default function BookingReminderModal() {
 
         {/* Body */}
         <div className="p-5 space-y-4 text-xs">
+          <p className="text-slate-700 dark:text-slate-200 font-semibold leading-relaxed">
+            Iltimos,{' '}
+            <strong className="text-slate-900 dark:text-white">{session.clientName}</strong>{' '}
+            (<span className="font-mono font-bold text-sky-600 dark:text-sky-400">{session.phone}</span>) ga
+            telefon qilib, bron vaqtini eslating!
+          </p>
+
           <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-slate-500 dark:text-slate-400">Mijoz:</span>
@@ -114,23 +120,21 @@ export default function BookingReminderModal() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 pt-1">
-            {cleanTel && (
-              <a
-                href={`tel:${cleanTel}`}
-                onClick={() => dismissBookingReminder(true)}
-                className="flex-1 py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-500 shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all"
-              >
-                <PhoneCall className="w-4 h-4" />
-                <span>Qo'ng'iroq qilish</span>
-              </a>
-            )}
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => dismissBookingReminder(false)}
+              className="flex-1 py-2.5 px-3.5 rounded-xl font-bold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors"
+            >
+              5 daq keyin
+            </button>
             <button
               type="button"
               onClick={() => dismissBookingReminder(true)}
-              className="flex-1 py-2.5 px-4 rounded-xl font-bold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors"
+              className="flex-1 py-2.5 px-4 rounded-xl font-black text-white bg-emerald-600 hover:bg-emerald-500 shadow-md shadow-emerald-600/20 flex items-center justify-center gap-1.5 transition-all"
             >
-              Eslatildi (Yopish)
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Ogohlantirdim</span>
             </button>
           </div>
         </div>
