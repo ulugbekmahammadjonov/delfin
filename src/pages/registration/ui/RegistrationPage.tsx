@@ -1380,9 +1380,6 @@ export default function RegistrationView() {
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-                      Boshqa hech qanday mijoz qabul qilinmaydi. Mehmonlar soni {guestsCount} kishi bo'lsa ham, to'lov butun sauna sig'imi ({selectedRoom?.capacity || 7} kishi) bo'yicha hisoblanadi.
-                    </p>
                     {isExclusive && selectedRoom && (
                       <div className="mt-2 text-[11px] font-bold text-amber-800 dark:text-amber-200 bg-amber-100/80 dark:bg-amber-900/40 p-2 rounded-lg flex items-center justify-between border border-amber-300/60 dark:border-amber-700/60">
                         <span>Keladigan mehmonlar: {guestsCount} kishi</span>
