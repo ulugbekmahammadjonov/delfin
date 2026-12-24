@@ -63,7 +63,7 @@ class Command(BaseCommand):
                 visits_count=8,
                 total_spent=3450000,
                 last_visit_date=today,
-                status='VIP (8-tashrif)',
+                status='Doimiy mijoz',
                 notes='Keyingi 9-tashrif bepul bonus!',
             )
             Client.objects.create(

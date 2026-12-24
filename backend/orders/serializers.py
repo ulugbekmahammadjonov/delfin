@@ -81,13 +81,13 @@ class OrderListSerializer(serializers.ModelSerializer):
         ]
 
     def get_base_unpaid(self, obj):
-        if obj.status == 'cancelled' or obj.payment_status == 'full_paid':
+        if obj.status in ('cancelled', 'booking') or obj.payment_status == 'full_paid':
             return 0.0
         final_total = max(0.0, float(obj.price or 0) - float(obj.discount or 0))
         return round(max(0.0, final_total - float(obj.payment_amount or 0)), 2)
 
     def get_current_debt(self, obj):
-        if obj.status == 'cancelled':
+        if obj.status in ('cancelled', 'booking'):
             return 0.0
         return round(self.get_base_unpaid(obj) + float(obj.extra_debt or 0), 2)
 

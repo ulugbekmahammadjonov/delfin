@@ -11,9 +11,50 @@ import {
   ActionLog,
 } from '@/shared/types';
 
+export interface PaginatedClientsParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  tab?: 'all' | 'bonus_eligible' | 'most_visits' | 'debtors' | 'blacklist';
+  date?: string;
+}
+
+export interface ClientListStats {
+  all: number;
+  bonus_eligible: number;
+  most_visits: number;
+  debtors: number;
+  total_debt_sum: number;
+  blacklist: number;
+}
+
+export interface PaginatedClientsResponse {
+  results: any[];
+  count: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  has_next: boolean;
+  has_prev: boolean;
+  stats: ClientListStats;
+}
+
 export const clientApi = {
   getList(): Promise<ApiEnvelope<any[]>> {
     return apiRequest<any[]>('/client/list/', { method: 'GET' });
+  },
+  getPaginatedList(
+    params: PaginatedClientsParams = {}
+  ): Promise<ApiEnvelope<PaginatedClientsResponse>> {
+    const query = new URLSearchParams();
+    query.set('page', String(params.page ?? 1));
+    query.set('page_size', String(params.pageSize ?? 10));
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.tab && params.tab !== 'all') query.set('tab', params.tab);
+    if (params.date?.trim()) query.set('date', params.date.trim());
+    return apiRequest<PaginatedClientsResponse>(`/client/list/?${query.toString()}`, {
+      method: 'GET',
+    });
   },
   blacklist(id: string | number, reason: string): Promise<ApiEnvelope<any>> {
     return apiRequest<any>(`/client/${id}/blacklist/`, {

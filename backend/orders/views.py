@@ -115,6 +115,7 @@ class OrderRegistrationView(APIView):
         client.visits_count += 1
         client.total_spent += final_total
         client.last_visit_date = now.date()
+        client.sync_status()
         client.save()
         if unpaid_on_create > 0:
             client.recalculate_debt()
@@ -124,7 +125,7 @@ class OrderRegistrationView(APIView):
 
 
 def _get_order_unpaid(order: Order) -> float:
-    if order.status == 'cancelled':
+    if order.status in ('cancelled', 'booking'):
         return 0.0
     final_total = max(0.0, float(order.price or 0) - float(order.discount or 0))
     if order.payment_status == 'full_paid':
@@ -235,6 +236,7 @@ class OrderUpdateView(APIView):
             old_client.sync_last_visit_date()
             if old_client.visits_count == 0 and not old_client.orders.exclude(status='cancelled').exists():
                 old_client.last_visit_date = None
+            old_client.sync_status()
             old_client.save()
             old_client.recalculate_debt()
 
@@ -250,6 +252,7 @@ class OrderUpdateView(APIView):
                 if delta_total != 0 and order.status != 'cancelled':
                     target_client.total_spent = round(max(0.0, float(target_client.total_spent or 0) + delta_total), 2)
             target_client.sync_last_visit_date()
+            target_client.sync_status()
             target_client.save()
             target_client.recalculate_debt()
 
@@ -476,6 +479,8 @@ class OrderStartBookingView(APIView):
         order.status = 'overtime' if actual_end <= now else 'active'
         order.order_type = 'instant'
         order.save(update_fields=['status', 'order_type', 'start_datatime', 'end_datatime', 'updated_at'])
+        if order.client:
+            order.client.recalculate_debt()
         order.room.recalculate_status()
         return Response(status=status.HTTP_200_OK)
 

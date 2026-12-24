@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useApp } from '@/app/providers/AppContext';
+import { useApp, useAuth } from '@/app/providers';
+import { clientApi, mapBackendClient } from '@/shared/api';
 import { Client, Session, PaymentStatus, SessionType } from '@/shared/types';
 import { formatTime24, formatSum, getCurrentDateString, formatDateDDMMYYYY, formatBookingDateRelative } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
@@ -50,12 +51,28 @@ export default function RegistrationView() {
     setActiveBarOrderSession,
     addLog,
   } = useApp();
+  const { isAuthenticated } = useAuth();
 
   const [phone, setPhone] = useState<string>('+998 ');
   const [clientName, setClientName] = useState<string>('');
   const [matchedClient, setMatchedClient] = useState<Client | null>(null);
   const [phoneSuggestions, setPhoneSuggestions] = useState<Client[]>([]);
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState<boolean>(false);
+  const [nameSuggestions, setNameSuggestions] = useState<Client[]>([]);
+  const [isNameSuggestionsOpen, setIsNameSuggestionsOpen] = useState<boolean>(false);
+  const [isSearchingPhone, setIsSearchingPhone] = useState<boolean>(false);
+  const [isSearchingName, setIsSearchingName] = useState<boolean>(false);
+  const phoneSearchTimerRef = useRef<number | null>(null);
+  const nameSearchTimerRef = useRef<number | null>(null);
+  const phoneReqSeqRef = useRef<number>(0);
+  const nameReqSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      if (phoneSearchTimerRef.current) window.clearTimeout(phoneSearchTimerRef.current);
+      if (nameSearchTimerRef.current) window.clearTimeout(nameSearchTimerRef.current);
+    };
+  }, []);
   const [guestsCount, setGuestsCount] = useState<string>('1');
   const [isCapacityModalOpen, setIsCapacityModalOpen] = useState<boolean>(false);
   const [editingBooking, setEditingBooking] = useState<Session | null>(null);
@@ -167,19 +184,15 @@ export default function RegistrationView() {
 
     setPhone(formatted);
 
-    // Instant real-time search from first digit entered
-    if (digits.length >= 1) {
-      const searchStr = digits;
-      const matches = clients.filter((c) => {
-        const cDigits = c.phone.replace(/\D/g, '');
-        const localDigits = cDigits.startsWith('998') ? cDigits.slice(3) : cDigits;
-        return localDigits.includes(searchStr) || cDigits.includes(searchStr);
-      });
+    if (phoneSearchTimerRef.current) {
+      window.clearTimeout(phoneSearchTimerRef.current);
+      phoneSearchTimerRef.current = null;
+    }
 
+    const applyPhoneMatches = (matches: Client[]) => {
       setPhoneSuggestions(matches);
       setIsSuggestionsOpen(matches.length > 0);
 
-      // Check if full 9 digits match an exact client
       if (digits.length === 9) {
         const exact = matches.find((c) => {
           const cDigits = c.phone.replace(/\D/g, '');
@@ -208,7 +221,42 @@ export default function RegistrationView() {
         setMatchedClient(null);
         setIsBonusSession(false);
       }
+    };
+
+    if (digits.length >= 1) {
+      if (isAuthenticated) {
+        setIsSearchingPhone(true);
+        const reqId = ++phoneReqSeqRef.current;
+        phoneSearchTimerRef.current = window.setTimeout(() => {
+          clientApi
+            .getPaginatedList({ page: 1, pageSize: 15, search: digits })
+            .then((res) => {
+              if (reqId !== phoneReqSeqRef.current) return;
+              const results = res?.data?.results;
+              const matches = Array.isArray(results) ? results.map(mapBackendClient) : [];
+              applyPhoneMatches(matches);
+            })
+            .catch(() => {
+              if (reqId !== phoneReqSeqRef.current) return;
+              setPhoneSuggestions([]);
+              setIsSuggestionsOpen(false);
+            })
+            .finally(() => {
+              if (reqId === phoneReqSeqRef.current) setIsSearchingPhone(false);
+            });
+        }, 250);
+      } else {
+        const searchStr = digits;
+        const matches = clients.filter((c) => {
+          const cDigits = c.phone.replace(/\D/g, '');
+          const localDigits = cDigits.startsWith('998') ? cDigits.slice(3) : cDigits;
+          return localDigits.includes(searchStr) || cDigits.includes(searchStr);
+        });
+        applyPhoneMatches(matches);
+      }
     } else {
+      phoneReqSeqRef.current++;
+      setIsSearchingPhone(false);
       setPhoneSuggestions([]);
       setIsSuggestionsOpen(false);
       setMatchedClient(null);
@@ -229,19 +277,134 @@ export default function RegistrationView() {
     }
   };
 
+  const handleNameChange = (value: string) => {
+    setClientName(value);
+    if (nameSearchTimerRef.current) {
+      window.clearTimeout(nameSearchTimerRef.current);
+      nameSearchTimerRef.current = null;
+    }
+
+    const q = value.trim();
+    if (q.length >= 2) {
+      if (isAuthenticated) {
+        setIsSearchingName(true);
+        const reqId = ++nameReqSeqRef.current;
+        nameSearchTimerRef.current = window.setTimeout(() => {
+          clientApi
+            .getPaginatedList({ page: 1, pageSize: 15, search: q })
+            .then((res) => {
+              if (reqId !== nameReqSeqRef.current) return;
+              const results = res?.data?.results;
+              const matches = Array.isArray(results) ? results.map(mapBackendClient) : [];
+              setNameSuggestions(matches);
+              setIsNameSuggestionsOpen(matches.length > 0);
+            })
+            .catch(() => {
+              if (reqId !== nameReqSeqRef.current) return;
+              setNameSuggestions([]);
+              setIsNameSuggestionsOpen(false);
+            })
+            .finally(() => {
+              if (reqId === nameReqSeqRef.current) setIsSearchingName(false);
+            });
+        }, 250);
+      } else {
+        const lower = q.toLowerCase();
+        const matches = clients.filter((c) => c.name.toLowerCase().includes(lower));
+        setNameSuggestions(matches);
+        setIsNameSuggestionsOpen(matches.length > 0);
+      }
+    } else {
+      nameReqSeqRef.current++;
+      setIsSearchingName(false);
+      setNameSuggestions([]);
+      setIsNameSuggestionsOpen(false);
+    }
+  };
+
   const selectMatchedClient = (client: Client) => {
+    if (phoneSearchTimerRef.current) window.clearTimeout(phoneSearchTimerRef.current);
+    if (nameSearchTimerRef.current) window.clearTimeout(nameSearchTimerRef.current);
+    phoneReqSeqRef.current++;
+    nameReqSeqRef.current++;
+    setIsSearchingPhone(false);
+    setIsSearchingName(false);
     const formatted = formatUzbekPhone(client.phone);
     setPhone(formatted);
     setMatchedClient(client);
     setClientName(client.name);
     setPhoneSuggestions([]);
     setIsSuggestionsOpen(false);
+    setNameSuggestions([]);
+    setIsNameSuggestionsOpen(false);
     if (client.visitsCount % 9 === 8) {
       setShowBonusModal(true);
     } else {
       setIsBonusSession(false);
     }
   };
+
+  const renderClientSuggestionsDropdown = (list: Client[], onClose: () => void) => (
+    <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 animate-in fade-in duration-150">
+      <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50 dark:bg-slate-800/60 flex justify-between items-center sticky top-0 backdrop-blur">
+        <span>Mijozlar bazasidan moslar ({list.length}):</span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-slate-400 hover:text-slate-600"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {list.map((client) => {
+        const isBlack = client.isBlacklisted;
+        const hasDebt = (client.debtAmount || 0) > 0;
+
+        return (
+          <button
+            key={client.id}
+            type="button"
+            onClick={() => selectMatchedClient(client)}
+            className="w-full px-3 py-2.5 text-left hover:bg-sky-50 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between gap-2 group"
+          >
+            <div className="truncate">
+              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+                <span className="group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                  {client.name}
+                </span>
+                {client.visitsCount >= 5 && !isBlack && <span>👑</span>}
+              </div>
+              <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
+                <span className="font-bold text-slate-700 dark:text-slate-300">{client.phone}</span>
+                <span>•</span>
+                <span>{client.visitsCount} marta kelgan</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-end gap-1 flex-shrink-0">
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  isBlack
+                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-300'
+                    : hasDebt
+                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300'
+                    : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200'
+                }`}
+              >
+                {client.status}
+              </span>
+              {hasDebt && (
+                <span className="text-[10px] text-rose-600 font-mono font-bold">
+                  Qarz: {formatSum(client.debtAmount)} UZS
+                </span>
+              )}
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   const effectiveHours =
     durationOption === 'vip'
@@ -1044,89 +1207,60 @@ export default function RegistrationView() {
                       className="w-full px-3 py-2.5 rounded-xl font-mono text-sm font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 tracking-wide"
                     />
 
-                    {phoneSuggestions.length > 0 && isSuggestionsOpen && (
-                      <span className="absolute right-3 top-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                        {phoneSuggestions.length} ta topildi
-                      </span>
+                    {isSearchingPhone ? (
+                      <Loader2 className="w-4 h-4 text-sky-500 animate-spin absolute right-3 top-3" />
+                    ) : (
+                      phoneSuggestions.length > 0 && isSuggestionsOpen && (
+                        <span className="absolute right-3 top-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                          {phoneSuggestions.length} ta topildi
+                        </span>
+                      )
                     )}
                   </div>
 
-                  {/* Real-time Suggestions Dropdown */}
-                  {isSuggestionsOpen && phoneSuggestions.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 animate-in fade-in duration-150">
-                      <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50 dark:bg-slate-800/60 flex justify-between items-center sticky top-0 backdrop-blur">
-                        <span>Mijozlar bazasidan moslar ({phoneSuggestions.length}):</span>
-                        <button
-                          type="button"
-                          onClick={() => setIsSuggestionsOpen(false)}
-                          className="text-slate-400 hover:text-slate-600"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      {phoneSuggestions.map((client) => {
-                        const isBlack = client.isBlacklisted;
-                        const hasDebt = (client.debtAmount || 0) > 0;
-
-                        return (
-                          <button
-                            key={client.id}
-                            type="button"
-                            onClick={() => selectMatchedClient(client)}
-                            className="w-full px-3 py-2.5 text-left hover:bg-sky-50 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between gap-2 group"
-                          >
-                            <div className="truncate">
-                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
-                                <span className="group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
-                                  {client.name}
-                                </span>
-                                {client.visitsCount >= 5 && !isBlack && <span>👑</span>}
-                              </div>
-                              <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
-                                <span className="font-bold text-slate-700 dark:text-slate-300">{client.phone}</span>
-                                <span>•</span>
-                                <span>{client.visitsCount} marta kelgan</span>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                              <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                                  isBlack
-                                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-300'
-                                    : hasDebt
-                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300'
-                                    : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200'
-                                }`}
-                              >
-                                {client.status}
-                              </span>
-                              {hasDebt && (
-                                <span className="text-[10px] text-rose-600 font-mono font-bold">
-                                  Qarz: {formatSum(client.debtAmount)} UZS
-                                </span>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                  {/* Real-time Phone Suggestions Dropdown */}
+                  {isSuggestionsOpen &&
+                    phoneSuggestions.length > 0 &&
+                    renderClientSuggestionsDropdown(phoneSuggestions, () =>
+                      setIsSuggestionsOpen(false)
+                    )}
                 </div>
 
-                <div>
+                <div className="relative">
                   <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                     Mijozning ismi
                   </label>
-                  <input
-                    type="text"
-                    value={clientName}
-                    onChange={(e) => setClientName(e.target.value)}
-                    placeholder="Masalan: Rustam Karimov"
-                    required
-                    className="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={clientName}
+                      onChange={(e) => handleNameChange(e.target.value)}
+                      onFocus={() => {
+                        if (nameSuggestions.length > 0 && !matchedClient) {
+                          setIsNameSuggestionsOpen(true);
+                        }
+                      }}
+                      placeholder="Masalan: Rustam Karimov"
+                      required
+                      className="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    />
+                    {isSearchingName ? (
+                      <Loader2 className="w-4 h-4 text-sky-500 animate-spin absolute right-3 top-3" />
+                    ) : (
+                      nameSuggestions.length > 0 && isNameSuggestionsOpen && (
+                        <span className="absolute right-3 top-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                          {nameSuggestions.length} ta topildi
+                        </span>
+                      )
+                    )}
+                  </div>
+
+                  {/* Real-time Name Suggestions Dropdown */}
+                  {isNameSuggestionsOpen &&
+                    nameSuggestions.length > 0 &&
+                    renderClientSuggestionsDropdown(nameSuggestions, () =>
+                      setIsNameSuggestionsOpen(false)
+                    )}
                 </div>
               </div>
 

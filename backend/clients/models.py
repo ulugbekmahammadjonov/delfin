@@ -16,6 +16,15 @@ class Client(models.Model):
     notes = models.TextField(blank=True, default='')
     registered_date = models.DateField(auto_now_add=True)
 
+    def sync_status(self):
+        if self.is_blacklisted:
+            self.status = "Qora ro'yxat"
+        elif int(self.visits_count or 0) >= 3:
+            self.status = 'Doimiy mijoz'
+        else:
+            self.status = 'Yangi mijoz'
+        return self.status
+
     def sync_last_visit_date(self):
         latest = None
         for o in self.orders.exclude(status='cancelled'):
@@ -30,7 +39,7 @@ class Client(models.Model):
 
     def recalculate_debt(self):
         orders_debt = 0.0
-        for o in self.orders.exclude(status='cancelled'):
+        for o in self.orders.exclude(status__in=['cancelled', 'booking']):
             if o.payment_status != 'full_paid':
                 final_total = max(0.0, float(o.price or 0) - float(o.discount or 0))
                 orders_debt += max(0.0, final_total - float(o.payment_amount or 0))
