@@ -502,18 +502,29 @@ export default function SettingsView() {
                     <Moon className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                     <span>Bonus Vaqti va To'lovi (Tungi smena)</span>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={bonusEnabled}
-                      onChange={(e) => setBonusEnabled(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        bonusEnabled
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {bonusEnabled ? 'Faol' : "O'chiq"}
+                    </span>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={bonusEnabled}
+                        onChange={(e) => setBonusEnabled(e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                    </label>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className={`grid grid-cols-1 sm:grid-cols-3 gap-3 transition-opacity ${!bonusEnabled ? 'opacity-50' : ''}`}>
                   <div>
                     <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Boshlanish vaqti
@@ -521,8 +532,9 @@ export default function SettingsView() {
                     <TimeInput24
                       value={bonusStartTime}
                       onChange={setBonusStartTime}
+                      disabled={!bonusEnabled}
                       placeholder="20:00"
-                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none disabled:cursor-not-allowed"
                     />
                     <span className="text-[10px] text-slate-400 mt-0.5 block">Masalan: 20:00</span>
                   </div>
@@ -534,8 +546,9 @@ export default function SettingsView() {
                     <TimeInput24
                       value={bonusEndTime}
                       onChange={setBonusEndTime}
+                      disabled={!bonusEnabled}
                       placeholder="06:00"
-                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none disabled:cursor-not-allowed"
                     />
                     <span className="text-[10px] text-slate-400 mt-0.5 block">Masalan: 06:00</span>
                   </div>
@@ -548,7 +561,8 @@ export default function SettingsView() {
                       <FormattedNumberInput
                         value={bonusHourlyRate}
                         onValueChange={(num) => setBonusHourlyRate(num)}
-                        className="w-full px-3 py-2 pr-14 bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-700 rounded-xl text-xs font-black text-purple-700 dark:text-purple-300 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                        disabled={!bonusEnabled}
+                        className="w-full px-3 py-2 pr-14 bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-700 rounded-xl text-xs font-black text-purple-700 dark:text-purple-300 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none disabled:cursor-not-allowed"
                       />
                       <span className="absolute right-2.5 top-2 text-[10px] text-purple-500 font-bold">
                         UZS/h
@@ -558,11 +572,21 @@ export default function SettingsView() {
                   </div>
                 </div>
 
-                <div className="p-2.5 rounded-lg bg-purple-100/60 dark:bg-purple-900/30 text-[11px] text-purple-800 dark:text-purple-200 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-purple-500 shrink-0" />
-                  <span>
-                    Qoida: <strong>{bonusStartTime}</strong> dan ertalabki <strong>{bonusEndTime}</strong> gacha ishlangan soatlarga <strong>{formatSum(bonusHourlyRate)} so'm/soat</strong>, qolgan kunduzgi vaqtga esa <strong>{formatSum(standardStaffRate)} so'm/soat</strong> hisoblanadi.
-                  </span>
+                <div className={`p-2.5 rounded-lg text-[11px] flex items-center gap-2 ${
+                  bonusEnabled
+                    ? 'bg-purple-100/60 dark:bg-purple-900/30 text-purple-800 dark:text-purple-200'
+                    : 'bg-slate-200/60 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400'
+                }`}>
+                  <Sparkles className={`w-4 h-4 shrink-0 ${bonusEnabled ? 'text-purple-500' : 'text-slate-400'}`} />
+                  {bonusEnabled ? (
+                    <span>
+                      Qoida: <strong>{bonusStartTime}</strong> dan ertalabki <strong>{bonusEndTime}</strong> gacha ishlangan soatlarga <strong>{formatSum(bonusHourlyRate)} so'm/soat</strong>, qolgan kunduzgi vaqtga esa <strong>{formatSum(standardStaffRate)} so'm/soat</strong> hisoblanadi. Saqlanganda joriy oydagi smenalar avtomatik qayta hisoblanadi.
+                    </span>
+                  ) : (
+                    <span>
+                      Bonus rejimi <strong>o'chiq</strong> — barcha soatlar standart stavkada hisoblanadi. Yoqish uchun yuqoridagi tugmani faollashtiring.
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

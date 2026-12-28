@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.views import APIView
@@ -48,8 +49,13 @@ class StaffPayrollSettingsView(APIView):
         obj = StaffPayrollSettings.get_solo()
         serializer = StaffPayrollSettingsSerializer(obj, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return api_success(data=serializer.data)
+        with transaction.atomic():
+            serializer.save()
+            from staff.views import recalculate_current_month_shifts
+            recalculated = recalculate_current_month_shifts()
+        data = dict(serializer.data)
+        data['recalculated_shifts_count'] = recalculated
+        return api_success(data=data)
 
 
 class ActionLogListView(APIView):
