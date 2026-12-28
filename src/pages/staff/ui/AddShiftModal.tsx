@@ -42,13 +42,13 @@ export default function AddShiftModal({
 
   const [employeeId, setEmployeeId] = useState<string>('');
   const [date, setDate] = useState<string>(preselectedDate || getCurrentDateString());
-  const [checkInTime, setCheckInTime] = useState<string>('06:00');
-  const [checkOutTime, setCheckOutTime] = useState<string>('19:00');
+  const [checkInTime, setCheckInTime] = useState<string>('');
+  const [checkOutTime, setCheckOutTime] = useState<string>('');
   const [breakStartTime, setBreakStartTime] = useState<string>('');
   const [breakEndTime, setBreakEndTime] = useState<string>('');
   const [breakReason, setBreakReason] = useState<string>('');
   const [hourlyRate, setHourlyRate] = useState<number>(20000);
-  const [cashAdvance, setCashAdvance] = useState<string>('100000');
+  const [cashAdvance, setCashAdvance] = useState<string>('');
   const [syncToCashier, setSyncToCashier] = useState<boolean>(true);
   const [notes, setNotes] = useState<string>('');
   const [error, setError] = useState<string>('');
@@ -68,6 +68,18 @@ export default function AddShiftModal({
       setDate(preselectedDate);
     }
   }, [preselectedDate]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCheckInTime('');
+      setCheckOutTime('');
+      setCashAdvance('');
+      setBreakStartTime('');
+      setBreakEndTime('');
+      setBreakReason('');
+      setError('');
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -127,11 +139,11 @@ export default function AddShiftModal({
       setError('Iltimos, sanani kiriting!');
       return;
     }
-    if (!checkInTime || !checkOutTime) {
-      setError('Kelish va ketish soatini kiriting!');
+    if (!checkInTime) {
+      setError('Iltimos, kelish soatini kiriting!');
       return;
     }
-    if (netHours <= 0) {
+    if (checkOutTime && netHours <= 0) {
       setError('Sof ishlangan soat 0 dan katta bo‘lishi kerak!');
       return;
     }
@@ -245,20 +257,18 @@ export default function AddShiftModal({
                 placeholder="06:00"
                 className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
-              <span className="text-[10px] text-slate-400 mt-0.5 block">Masalan: 06:00</span>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-rose-600 dark:text-rose-400 mb-1.5">
-                🔴 Ketish soati (24h)
+                🔴 Ketish soati (24h) <span className="text-[10px] font-normal text-slate-400">(ixtiyoriy)</span>
               </label>
               <TimeInput24
                 value={checkOutTime}
                 onChange={setCheckOutTime}
-                placeholder="19:00"
+                placeholder="Bo'sh = hali ishda"
                 className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500"
               />
-              <span className="text-[10px] text-slate-400 mt-0.5 block">Masalan: 19:00</span>
             </div>
           </div>
 
@@ -355,17 +365,22 @@ export default function AddShiftModal({
 
           {/* Real-time Calculation Summary Badge */}
           <div className="p-4 rounded-xl bg-gradient-to-br from-sky-500/10 via-indigo-500/5 to-purple-500/10 border border-sky-500/20 space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <h4 className="text-xs font-bold text-sky-700 dark:text-sky-300 uppercase tracking-wider flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-sky-500" />
                 Avtomatik hisob-kitob natijasi:
               </h4>
-              {breakdown.bonusHours > 0 && staffBonusConfig.enabled && (
+              {checkInTime && !checkOutTime ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 inline-flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Hali ishda
+                </span>
+              ) : breakdown.bonusHours > 0 && staffBonusConfig.enabled ? (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-700 dark:text-purple-300 flex items-center gap-1">
                   <Moon className="w-3 h-3 text-purple-600 dark:text-purple-400" />
                   Tungi bonus stavka qo'llandi
                 </span>
-              )}
+              ) : null}
             </div>
 
             {breakdown.bonusHours > 0 && staffBonusConfig.enabled && (
@@ -390,29 +405,33 @@ export default function AddShiftModal({
               </div>
             )}
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+            <div className={`grid grid-cols-2 ${userRole === 'super_admin' ? 'sm:grid-cols-4' : 'sm:grid-cols-2'} gap-3 pt-1`}>
               <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Sof ish soati</span>
                 <span className="text-sm font-black text-sky-600 dark:text-sky-400">{netHours} soat</span>
                 <span className="text-[9px] text-slate-400 block">({grossHours} - {parsedBreak})</span>
               </div>
-              <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Hisoblangan haq</span>
-                <span className="text-sm font-black text-indigo-600 dark:text-indigo-400">{formatSum(earnedAmount)} so'm</span>
-                <span className="text-[9px] text-slate-400 block">Jami maosh</span>
-              </div>
+              {userRole === 'super_admin' && (
+                <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Hisoblangan haq</span>
+                  <span className="text-sm font-black text-indigo-600 dark:text-indigo-400">{formatSum(earnedAmount)} so'm</span>
+                  <span className="text-[9px] text-slate-400 block">Jami maosh</span>
+                </div>
+              )}
               <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Olingan pul (avans)</span>
                 <span className="text-sm font-black text-amber-600 dark:text-amber-400">{formatSum(advanceAmount)} so'm</span>
                 <span className="text-[9px] text-slate-400 block">Kassadan berildi</span>
               </div>
-              <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 block">To'lanadigan qoldiq</span>
-                <span className={`text-sm font-black ${remainingBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                  {formatSum(remainingBalance)} so'm
-                </span>
-                <span className="text-[9px] text-slate-400 block">Qo'lga tegishi kerak</span>
-              </div>
+              {userRole === 'super_admin' && (
+                <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">To'lanadigan qoldiq</span>
+                  <span className={`text-sm font-black ${remainingBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                    {formatSum(remainingBalance)} so'm
+                  </span>
+                  <span className="text-[9px] text-slate-400 block">Qo'lga tegishi kerak</span>
+                </div>
+              )}
             </div>
           </div>
         </form>

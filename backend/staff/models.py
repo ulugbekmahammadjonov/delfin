@@ -28,7 +28,7 @@ class StaffShift(models.Model):
     employee_name = models.CharField(max_length=150)
     date = models.CharField(max_length=20)
     check_in_time = models.CharField(max_length=10)
-    check_out_time = models.CharField(max_length=10)
+    check_out_time = models.CharField(max_length=10, blank=True, default='')
     break_hours = models.FloatField(default=0)
     break_reason = models.TextField(blank=True, default='')
     regular_hours = models.FloatField(default=0)
