@@ -131,7 +131,7 @@ export default function StaffMemberShiftsPage() {
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className={`grid grid-cols-2 ${userRole === 'super_admin' ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3`}>
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -172,28 +172,32 @@ export default function StaffMemberShiftsPage() {
             {formatSum(totals.advance)} <span className="text-xs font-sans">so'm</span>
           </div>
           <span className="text-[11px] text-slate-400 mt-1 block">
-            Jami haq: {formatSum(totals.earned)} so'm
+            {userRole === 'super_admin'
+              ? `Jami haq: ${formatSum(totals.earned)} so'm`
+              : 'Kassadan olingan pullar'}
           </span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Qo'lga tegishi kerak
-            </span>
-            <DollarSign className="w-4 h-4 text-emerald-500" />
+        {userRole === 'super_admin' && (
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Qo'lga tegishi kerak
+              </span>
+              <DollarSign className="w-4 h-4 text-emerald-500" />
+            </div>
+            <div
+              className={`text-xl font-black font-mono ${
+                totals.balance >= 0
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {formatSum(totals.balance)} <span className="text-xs font-sans">so'm</span>
+            </div>
+            <span className="text-[11px] text-slate-400 mt-1 block">Avans ayirilgan qoldiq</span>
           </div>
-          <div
-            className={`text-xl font-black font-mono ${
-              totals.balance >= 0
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-rose-600 dark:text-rose-400'
-            }`}
-          >
-            {formatSum(totals.balance)} <span className="text-xs font-sans">so'm</span>
-          </div>
-          <span className="text-[11px] text-slate-400 mt-1 block">Avans ayirilgan qoldiq</span>
-        </div>
+        )}
       </div>
 
       {/* Filters Bar */}
@@ -262,9 +266,16 @@ export default function StaffMemberShiftsPage() {
                     </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-xs font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                        {shift.checkOutTime}
-                      </span>
+                      {shift.checkOutTime ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-xs font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                          {shift.checkOutTime}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          Ishda
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-4">
@@ -289,10 +300,18 @@ export default function StaffMemberShiftsPage() {
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <span className="text-sm font-black text-sky-600 dark:text-sky-400 font-mono">
-                        {shift.totalWorkHours}
-                      </span>{' '}
-                      <span className="text-xs text-slate-400">soat</span>
+                      {shift.checkOutTime ? (
+                        <>
+                          <span className="text-sm font-black text-sky-600 dark:text-sky-400 font-mono">
+                            {shift.totalWorkHours}
+                          </span>{' '}
+                          <span className="text-xs text-slate-400">soat</span>
+                        </>
+                      ) : (
+                        <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                          Jarayonda
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -406,7 +425,7 @@ export default function StaffMemberShiftsPage() {
                 <strong className="font-mono text-slate-900 dark:text-white">
                   {formatDateDDMMYYYY(shiftToDelete.date)}
                 </strong>{' '}
-                ({shiftToDelete.checkInTime} – {shiftToDelete.checkOutTime}) kungi smena
+                ({shiftToDelete.checkInTime} – {shiftToDelete.checkOutTime || 'Hali ishda'}) kungi smena
                 yozuvini o'chirishni xohlaysizmi?
               </p>
               <div className="flex items-center justify-end gap-2.5">

@@ -19,6 +19,16 @@ def _parse_hhmm(val: str) -> int:
 
 def calculate_shift_breakdown(check_in: str, check_out: str, break_hours: float, regular_rate: float):
     payroll = StaffPayrollSettings.get_solo()
+    check_in = (check_in or '').strip()
+    check_out = (check_out or '').strip()
+    if not check_in or not check_out:
+        return {
+            'regular_hours': 0.0,
+            'bonus_hours': 0.0,
+            'total_work_hours': 0.0,
+            'bonus_hourly_rate': float(payroll.bonus_hourly_rate or regular_rate),
+            'earned_amount': 0,
+        }
     start_min = _parse_hhmm(check_in)
     end_min = _parse_hhmm(check_out)
     if end_min < start_min:
@@ -125,9 +135,11 @@ class StaffShiftCreateView(APIView):
         employee = get_object_or_404(StaffMember, pk=data.get('employee'))
         payroll = StaffPayrollSettings.get_solo()
         rate = float(data.get('hourly_rate') or employee.hourly_rate or payroll.default_hourly_rate)
+        check_in_time = (data.get('check_in_time') or '').strip()
+        check_out_time = (data.get('check_out_time') or '').strip()
         calc = calculate_shift_breakdown(
-            data.get('check_in_time', '08:00'),
-            data.get('check_out_time', '18:00'),
+            check_in_time,
+            check_out_time,
             float(data.get('break_hours') or 0),
             rate,
         )
@@ -138,8 +150,8 @@ class StaffShiftCreateView(APIView):
             employee=employee,
             employee_name=employee.name,
             date=data.get('date', timezone.localdate().isoformat()),
-            check_in_time=data.get('check_in_time', '08:00'),
-            check_out_time=data.get('check_out_time', '18:00'),
+            check_in_time=check_in_time,
+            check_out_time=check_out_time,
             break_hours=float(data.get('break_hours') or 0),
             break_reason=data.get('break_reason', ''),
             regular_hours=calc['regular_hours'],
@@ -170,8 +182,8 @@ class StaffShiftUpdateView(APIView):
     def patch(self, request, pk):
         shift = get_object_or_404(StaffShift, pk=pk)
         data = request.data
-        check_in = data.get('check_in_time', shift.check_in_time)
-        check_out = data.get('check_out_time', shift.check_out_time)
+        check_in = (data.get('check_in_time', shift.check_in_time) or '').strip()
+        check_out = (data.get('check_out_time', shift.check_out_time) or '').strip()
         break_hours = float(data.get('break_hours', shift.break_hours) or 0)
         rate = float(data.get('hourly_rate', shift.hourly_rate) or 20000)
         advance = float(data.get('cash_advance', shift.cash_advance) or 0)

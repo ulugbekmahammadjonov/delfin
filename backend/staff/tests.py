@@ -48,3 +48,26 @@ class StaffMemberApiTests(TestCase):
 
         res_404 = self.api.delete(f'/staff/members/{member.id}/delete/')
         self.assertEqual(res_404.status_code, 404)
+
+    def test_create_shift_without_checkout_means_still_working(self):
+        member = StaffMember.objects.create(name='Vali Xodim', role='', phone='+998901119988', hourly_rate=20000)
+        res = self.api.post(
+            '/staff/shifts/create/',
+            {
+                'employee': member.id,
+                'date': '2026-12-28',
+                'check_in_time': '09:00',
+                'check_out_time': '',
+                'break_hours': 0,
+                'cash_advance': 50000,
+                'sync_to_cashier': False,
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.data['data']
+        self.assertEqual(data['check_in_time'], '09:00')
+        self.assertEqual(data['check_out_time'], '')
+        self.assertEqual(data['total_work_hours'], 0.0)
+        self.assertEqual(data['earned_amount'], 0.0)
+        self.assertEqual(data['balance'], -50000.0)
