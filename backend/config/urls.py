@@ -12,6 +12,7 @@ urlpatterns = [
     path('cashier/', include('cashier.urls')),
     path('staff/', include('staff.urls')),
     path('tariff_settings/', include('settings_app.urls')),
+    path('bot/api/', include('bot_api.urls')),
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
 ]

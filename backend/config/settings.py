@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     'cashier',
     'staff',
     'settings_app',
+    'bot_api',
 ]
 
 MIDDLEWARE = [
@@ -186,3 +187,6 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }
+
+# Telegram Bot internal API secret (set in .env)
+BOT_API_SECRET = os.environ.get('BOT_API_SECRET', '').strip()
