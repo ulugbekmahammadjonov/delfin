@@ -5,6 +5,7 @@ import { clientApi, mapBackendClient, queryClient, queryKeys } from '@/shared/ap
 import { Client } from '@/shared/types';
 import { formatTime24, formatSum, formatDateDDMMYYYY } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
+import { DateInputDMY } from '@/shared/ui/DateInputDMY';
 import {
   Users,
   Award,
@@ -521,11 +522,10 @@ export default function CrmView() {
             </span>
 
             <div className="relative flex items-center">
-              <input
-                type="date"
+              <DateInputDMY
                 value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="text-xs py-1.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500 font-semibold"
+                onChange={setSelectedDate}
+                className="text-xs py-1.5 px-3 min-w-[130px] rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold"
               />
               {selectedDate && (
                 <button
@@ -542,7 +542,7 @@ export default function CrmView() {
             {selectedDate && (
               <span className="text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/70 px-2.5 py-1 rounded-lg border border-sky-300 dark:border-sky-800 flex items-center gap-1">
                 <span>📅</span>
-                <span>{selectedDate} kungi tashriflar</span>
+                <span>{formatDateDDMMYYYY(selectedDate)} kungi tashriflar</span>
               </span>
             )}
           </div>
@@ -924,7 +924,7 @@ export default function CrmView() {
                       {detailClient.phone}
                     </span>
                     <span>•</span>
-                    <span>Ro'yxatdan o'tgan: {detailClient.registeredDate || '2025-yildan beri'}</span>
+                    <span>Ro'yxatdan o'tgan: {formatDateDDMMYYYY(detailClient.registeredDate) || '—'}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                     <span
@@ -1153,7 +1153,7 @@ export default function CrmView() {
                         <Calendar className="w-4 h-4 text-sky-500" />
                         <span>1 Yillik Tashriflar Tarixi ({combinedHistory.length} ta yozuv)</span>
                       </h3>
-                      <span className="text-[11px] text-slate-400">Oxirgi tashrif: {detailClient.lastVisitDate}</span>
+                      <span className="text-[11px] text-slate-400">Oxirgi tashrif: {formatDateDDMMYYYY(detailClient.lastVisitDate)}</span>
                     </div>
 
                     <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
@@ -1188,7 +1188,7 @@ export default function CrmView() {
                                   }
                                 >
                                   <td className="py-2.5 px-3 font-mono font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                                    <div>{item.date}</div>
+                                    <div>{formatDateDDMMYYYY(item.date)}</div>
                                     {item.time && (
                                       <div className="text-[10px] text-slate-400 font-normal">{formatTime24(item.time)}</div>
                                     )}

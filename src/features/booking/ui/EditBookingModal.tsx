@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Session, Room, PaymentStatus } from '@/shared/types';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
+import { DateInputDMY } from '@/shared/ui/DateInputDMY';
 import { getCurrentDateString, formatDateDDMMYYYY } from '@/shared/utils/dateUtils';
 import {
   Calendar,
@@ -243,23 +244,11 @@ export default function EditBookingModal({
                 <Calendar className="w-3.5 h-3.5 text-sky-500" />
                 <span>Kelish sanasi</span>
               </label>
-              <div className="relative">
-                <div className="w-full px-3 py-2 pr-8 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold flex items-center justify-between">
-                  <span>{formatDateDDMMYYYY(bookingDate)}</span>
-                  <Calendar className="w-4 h-4 text-slate-400" />
-                </div>
-                <input
-                  type="date"
-                  value={bookingDate}
-                  onChange={(e) => setBookingDate(e.target.value || getCurrentDateString())}
-                  onClick={(e) => {
-                    try {
-                      (e.currentTarget as HTMLInputElement).showPicker?.();
-                    } catch {}
-                  }}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                />
-              </div>
+              <DateInputDMY
+                value={bookingDate}
+                onChange={(val) => setBookingDate(val || getCurrentDateString())}
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold"
+              />
             </div>
 
             <div>

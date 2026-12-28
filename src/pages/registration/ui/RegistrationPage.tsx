@@ -5,6 +5,7 @@ import { Client, Session, PaymentStatus, SessionType } from '@/shared/types';
 import { formatTime24, formatSum, getCurrentDateString, formatDateDDMMYYYY, formatBookingDateRelative } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import { TimeInput24 } from '@/shared/ui/TimeInput24';
+import { DateInputDMY } from '@/shared/ui/DateInputDMY';
 import { EditBookingModal } from '@/features/booking';
 import { SessionDetailModal } from '@/widgets';
 import {
@@ -1541,23 +1542,11 @@ export default function RegistrationView() {
                 <div className="grid grid-cols-2 gap-2 mt-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                   <div>
                     <span className="text-[10px] text-slate-400 block mb-0.5">Kelish sanasi</span>
-                    <div className="relative">
-                      <div className="w-full text-xs p-1.5 pr-7 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-medium text-slate-900 dark:text-white flex items-center justify-between">
-                        <span>{formatDateDDMMYYYY(bookingDate)}</span>
-                        <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                      </div>
-                      <input
-                        type="date"
-                        value={bookingDate}
-                        onChange={(e) => setBookingDate(e.target.value || getCurrentDateString())}
-                        onClick={(e) => {
-                          try {
-                            (e.currentTarget as HTMLInputElement).showPicker?.();
-                          } catch {}
-                        }}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                      />
-                    </div>
+                    <DateInputDMY
+                      value={bookingDate}
+                      onChange={(val) => setBookingDate(val || getCurrentDateString())}
+                      className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-semibold"
+                    />
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 block mb-0.5">Kelish soati (24-soatlik)</span>

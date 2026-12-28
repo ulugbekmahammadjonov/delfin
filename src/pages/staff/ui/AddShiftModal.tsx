@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { calculateShiftHours, calculateShiftBreakdown, formatSum, getCurrentDateString } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
+import { TimeInput24 } from '@/shared/ui/TimeInput24';
+import { DateInputDMY } from '@/shared/ui/DateInputDMY';
 import {
   X,
   Clock,
@@ -42,8 +44,9 @@ export default function AddShiftModal({
   const [date, setDate] = useState<string>(preselectedDate || getCurrentDateString());
   const [checkInTime, setCheckInTime] = useState<string>('06:00');
   const [checkOutTime, setCheckOutTime] = useState<string>('19:00');
-  const [breakHours, setBreakHours] = useState<string>('1.5');
-  const [breakReason, setBreakReason] = useState<string>('Uyga borib keldi (shaxsiy ish)');
+  const [breakStartTime, setBreakStartTime] = useState<string>('');
+  const [breakEndTime, setBreakEndTime] = useState<string>('');
+  const [breakReason, setBreakReason] = useState<string>('');
   const [hourlyRate, setHourlyRate] = useState<number>(20000);
   const [cashAdvance, setCashAdvance] = useState<string>('100000');
   const [syncToCashier, setSyncToCashier] = useState<boolean>(true);
@@ -58,7 +61,7 @@ export default function AddShiftModal({
       setEmployeeId(selected.id);
       setHourlyRate(selected.hourlyRate || defaultStaffHourlyRate || 20000);
     }
-  }, [staffMembers, preselectedEmployeeId, defaultStaffHourlyRate]);
+  }, [staffMembers, preselectedEmployeeId, defaultStaffHourlyRate, isOpen]);
 
   useEffect(() => {
     if (preselectedDate) {
@@ -78,7 +81,29 @@ export default function AddShiftModal({
     }
   };
 
-  const parsedBreak = Math.max(0, parseFloat(breakHours) || 0);
+  const parseHhmm = (val: string): number | null => {
+    if (!/^\d{2}:\d{2}$/.test(val)) return null;
+    const [h, m] = val.split(':').map(Number);
+    if (h > 23 || m > 59) return null;
+    return h * 60 + m;
+  };
+
+  const bStartMin = parseHhmm(breakStartTime);
+  const bEndMin = parseHhmm(breakEndTime);
+  let breakMinutes = 0;
+  if (bStartMin !== null && bEndMin !== null) {
+    let diff = bEndMin - bStartMin;
+    if (diff < 0) diff += 24 * 60;
+    breakMinutes = diff;
+  }
+  const parsedBreak = Math.round((breakMinutes / 60) * 100) / 100;
+  const breakLabel =
+    breakMinutes > 0
+      ? `${Math.floor(breakMinutes / 60) > 0 ? `${Math.floor(breakMinutes / 60)} soat ` : ''}${
+          breakMinutes % 60 > 0 ? `${breakMinutes % 60} daq` : ''
+        }`.trim()
+      : '0 soat';
+
   const breakdown = calculateShiftBreakdown(
     checkInTime,
     checkOutTime,
@@ -111,6 +136,11 @@ export default function AddShiftModal({
       return;
     }
 
+    const formattedBreakReason =
+      parsedBreak > 0
+        ? `[${breakStartTime}–${breakEndTime}]${breakReason.trim() ? ` ${breakReason.trim()}` : ''}`
+        : breakReason.trim();
+
     addStaffShift(
       {
         employeeId: currentMember.id,
@@ -119,7 +149,7 @@ export default function AddShiftModal({
         checkInTime,
         checkOutTime,
         breakHours: parsedBreak,
-        breakReason: breakReason.trim(),
+        breakReason: formattedBreakReason,
         hourlyRate,
         cashAdvance: advanceAmount,
         notes: notes.trim(),
@@ -195,26 +225,25 @@ export default function AddShiftModal({
                   Sana
                 </span>
               </label>
-              <input
-                type="date"
+              <DateInputDMY
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                onChange={setDate}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold"
               />
             </div>
           </div>
 
           {/* Kelish va Ketish soatlari (24-soat) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
             <div>
               <label className="block text-xs font-semibold text-emerald-600 dark:text-emerald-400 mb-1.5">
                 🟢 Kelish soati (24h)
               </label>
-              <input
-                type="time"
+              <TimeInput24
                 value={checkInTime}
-                onChange={(e) => setCheckInTime(e.target.value)}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                onChange={setCheckInTime}
+                placeholder="06:00"
+                className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <span className="text-[10px] text-slate-400 mt-0.5 block">Masalan: 06:00</span>
             </div>
@@ -223,135 +252,105 @@ export default function AddShiftModal({
               <label className="block text-xs font-semibold text-rose-600 dark:text-rose-400 mb-1.5">
                 🔴 Ketish soati (24h)
               </label>
-              <input
-                type="time"
+              <TimeInput24
                 value={checkOutTime}
-                onChange={(e) => setCheckOutTime(e.target.value)}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                onChange={setCheckOutTime}
+                placeholder="19:00"
+                className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500"
               />
               <span className="text-[10px] text-slate-400 mt-0.5 block">Masalan: 19:00</span>
             </div>
+          </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-                ⏱ Jami oraliq
+          {/* Kassirdan olingan pul */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              <span className="flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-emerald-500" />
+                Olingan pul
+              </span>
+            </label>
+            <FormattedNumberInput
+              allowEmpty
+              value={cashAdvance}
+              onValueChange={(num, fmt) => setCashAdvance(fmt ? String(num) : '')}
+              placeholder="100 000"
+              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <div className="flex items-center gap-2 mt-1.5">
+              <input
+                type="checkbox"
+                id="syncCashier"
+                checked={syncToCashier}
+                onChange={(e) => setSyncToCashier(e.target.checked)}
+                className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+              />
+              <label htmlFor="syncCashier" className="text-[11px] text-slate-500 dark:text-slate-400 cursor-pointer">
+                Kassa xarajatlariga ham avtomatik kiritilsin
               </label>
-              <div className="h-[42px] px-3 bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center justify-between text-sm font-bold text-slate-700 dark:text-slate-300">
-                <span>{grossHours} soat</span>
-                <span className="text-[10px] font-normal text-slate-400">Oraliq</span>
-              </div>
             </div>
           </div>
 
-          {/* Ishdan tashqari holat (Shaxsiy ish bilan chiqib ketish) */}
+          {/* Ishdan tashqari holat (Aniq chiqish / qaytish vaqti) */}
           <div className="p-4 rounded-xl bg-amber-500/5 dark:bg-amber-500/10 border border-amber-500/20 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-amber-600 dark:text-amber-400">
-              <Coffee className="w-4 h-4" />
-              <span>Ishdan tashqari holat (Shaxsiy ishlar, tanaffus)</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-600 dark:text-amber-400">
+                <Coffee className="w-4 h-4" />
+                <span>Ishdan tashqari holat (Shaxsiy ishlar, tanaffus)</span>
+              </div>
+              {parsedBreak > 0 && (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                  Yo'q bo'lgan: {breakLabel}
+                </span>
+              )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Yo'q bo'lgan vaqti (soat)
+                  Chiqib ketgan vaqt (24h)
                 </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  max="24"
-                  value={breakHours}
-                  onChange={(e) => setBreakHours(e.target.value)}
-                  placeholder="1.5"
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                <TimeInput24
+                  value={breakStartTime}
+                  onChange={setBreakStartTime}
+                  placeholder="12:00"
+                  className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
-                <span className="text-[10px] text-slate-400 mt-0.5 block">Masalan: 1.5 soat</span>
               </div>
 
-              <div className="sm:col-span-2">
+              <div>
                 <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Ishdan tashqari holat sababi / Izohi
+                  Qaytib kelgan vaqt (24h)
                 </label>
-                <input
-                  type="text"
-                  value={breakReason}
-                  onChange={(e) => setBreakReason(e.target.value)}
-                  placeholder="Masalan: Uyga borib keldi, shaxsiy zarur ish bilan ketdi"
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                <TimeInput24
+                  value={breakEndTime}
+                  onChange={setBreakEndTime}
+                  placeholder="13:30"
+                  className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
-            </div>
-          </div>
 
-          {/* Soatlik stavka va Kassirdan olingan pul */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <DollarSign className="w-3.5 h-3.5 text-sky-500" />
-                  Soatlik stavka (so'm/soat)
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  Yo'q bo'lgan vaqti
                 </label>
-                {userRole === 'super_admin' ? (
-                  <span className="text-[10px] text-purple-600 dark:text-purple-400 font-bold bg-purple-500/10 px-2 py-0.5 rounded-md">
-                    Super Admin tahrirlashi mumkin
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-slate-400">Standart 20 000</span>
-                )}
+                <div className="h-[40px] px-3 bg-white dark:bg-slate-900 border border-amber-300/60 dark:border-amber-700/60 rounded-xl flex items-center justify-between text-sm font-mono font-bold text-amber-600 dark:text-amber-400">
+                  <span>{breakLabel}</span>
+                </div>
               </div>
-              <input
-                type="number"
-                step="1000"
-                disabled={userRole !== 'super_admin'}
-                value={hourlyRate}
-                onChange={(e) => setHourlyRate(Number(e.target.value))}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-80"
-              />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                <span className="flex items-center gap-1.5">
-                  <Wallet className="w-3.5 h-3.5 text-emerald-500" />
-                  Kassirdan olingan pul / Avans (so'm)
-                </span>
+              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                Ishdan tashqari holat sababi / Izohi
               </label>
-              <FormattedNumberInput
-                allowEmpty
-                value={cashAdvance}
-                onValueChange={(num, fmt) => setCashAdvance(fmt ? String(num) : '')}
-                placeholder="100 000"
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              <input
+                type="text"
+                value={breakReason}
+                onChange={(e) => setBreakReason(e.target.value)}
+                placeholder="Masalan: Uyga borib keldi, shaxsiy zarur ish bilan ketdi"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
-              <div className="flex items-center gap-2 mt-1.5">
-                <input
-                  type="checkbox"
-                  id="syncCashier"
-                  checked={syncToCashier}
-                  onChange={(e) => setSyncToCashier(e.target.checked)}
-                  className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-                />
-                <label htmlFor="syncCashier" className="text-[11px] text-slate-500 dark:text-slate-400 cursor-pointer">
-                  Kassa xarajatlariga ham avtomatik kiritilsin
-                </label>
-              </div>
             </div>
-          </div>
-
-          {/* Umumiy Izoh */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              <span className="flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5 text-slate-400" />
-                Qo'shimcha izoh
-              </span>
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Masalan: Maxsus navbatchilik, qozonxona tozalash..."
-              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
           </div>
 
           {/* Real-time Calculation Summary Badge */}

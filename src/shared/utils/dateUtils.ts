@@ -23,12 +23,12 @@ export const formatDateTime24 = (isoOrDate: string | Date | number | null | unde
   if (!isoOrDate) return '';
   const d = new Date(isoOrDate);
   if (isNaN(d.getTime())) return String(isoOrDate);
-  const year = d.getFullYear();
+  const year = String(d.getFullYear()).slice(-2);
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   const hours = String(d.getHours()).padStart(2, '0');
   const minutes = String(d.getMinutes()).padStart(2, '0');
-  return `${day}.${month}.${year} ${hours}:${minutes}`;
+  return `${day}/${month}/${year} ${hours}:${minutes}`;
 };
 
 /**
@@ -227,9 +227,10 @@ export const getCurrentDateString = (): string => {
 
 export const formatDateDDMMYYYY = (isoDate: string | null | undefined): string => {
   if (!isoDate) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
-    const [y, m, d] = isoDate.split('-');
-    return `${d}.${m}.${y}`;
+  const match = String(isoDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    const [, y, m, d] = match;
+    return `${d}/${m}/${y.slice(-2)}`;
   }
   return isoDate;
 };
@@ -274,8 +275,8 @@ export const formatBookingDateRelative = (
 
   const dd = String(targetDate.getDate()).padStart(2, '0');
   const mm = String(targetDate.getMonth() + 1).padStart(2, '0');
-  const yyyy = targetDate.getFullYear();
-  return `${dd}.${mm}.${yyyy}`;
+  const yy = String(targetDate.getFullYear()).slice(-2);
+  return `${dd}/${mm}/${yy}`;
 };
 
 export const getCurrentMonthString = (): string => {

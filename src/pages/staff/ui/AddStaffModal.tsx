@@ -3,6 +3,7 @@ import { useApp } from '@/app/providers/AppContext';
 import { StaffMember } from '@/shared/types';
 import { formatSum } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
+import { DateInputDMY } from '@/shared/ui/DateInputDMY';
 import {
   X,
   User,
@@ -175,11 +176,10 @@ export default function AddStaffModal({ isOpen, onClose, staffToEdit }: AddStaff
                   Ishga qabul sanasi
                 </span>
               </label>
-              <input
-                type="date"
+              <DateInputDMY
                 value={hireDate}
-                onChange={(e) => setHireDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                onChange={setHireDate}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold"
               />
             </div>
           </div>
