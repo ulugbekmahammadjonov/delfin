@@ -1680,6 +1680,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const deleteClient = async (clientId: string) => {
+    const target = clients.find((c) => c.id === clientId);
+    if (isAuthenticated && /^\d+$/.test(clientId)) {
+      await clientApi.delete(clientId);
+      queryClient.invalidateQueries({ queryKey: queryKeys.clientsPaginatedAll });
+    }
+    setClients((prev) => prev.filter((c) => c.id !== clientId));
+    setSessions((prev) =>
+      prev.some((s) => s.clientId === clientId)
+        ? prev.map((s) => (s.clientId === clientId ? { ...s, clientId: undefined } : s))
+        : prev
+    );
+    soundManager.playSuccess();
+    addLog(`Mijoz CRM bazadan o'chirildi: ${target?.name || clientId}${target?.phone ? ` (${target.phone})` : ''}`);
+  };
+
   const setRoomStatus = (roomId: string, newStatus: RoomStatus) => {
     setRooms((prev) =>
       prev.map((r) =>
@@ -1902,6 +1918,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         addToBlacklist,
         removeFromBlacklist,
         manageClientDebt,
+        deleteClient,
         products,
         setProducts,
         addProduct,

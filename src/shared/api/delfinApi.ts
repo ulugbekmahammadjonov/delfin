@@ -78,6 +78,11 @@ export const clientApi = {
       body: JSON.stringify({ action, amount, note: note || '' }),
     });
   },
+  delete(id: string | number): Promise<ApiEnvelope<{ id: number; name: string }>> {
+    return apiRequest<{ id: number; name: string }>(`/client/${id}/delete/`, {
+      method: 'DELETE',
+    });
+  },
 };
 
 export function mapBackendClient(c: any): Client {
