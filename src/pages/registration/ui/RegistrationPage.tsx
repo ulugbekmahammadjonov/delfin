@@ -985,12 +985,12 @@ export default function RegistrationView() {
                     </td>
 
                     <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="font-mono font-extrabold text-slate-900 dark:text-white">
+                      <div className="text-sm font-mono font-extrabold text-slate-900 dark:text-white">
                         {formatSum(session.totalAmount)} UZS
                       </div>
-                      <div className="flex items-center justify-end gap-1 mt-0.5">
+                      <div className="flex items-center justify-end gap-1 mt-1">
                         <span
-                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                             session.paymentStatus === 'full'
                               ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                               : session.paymentStatus === 'deposit'
@@ -1005,7 +1005,7 @@ export default function RegistrationView() {
                             : "To'lanmagan"}
                         </span>
                         {session.barOrders.length > 0 && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400">
                             Bar ({session.barOrders.length})
                           </span>
                         )}

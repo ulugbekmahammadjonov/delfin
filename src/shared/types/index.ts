@@ -208,6 +208,7 @@ export interface AppContextType {
     amount: number,
     note?: string
   ) => Promise<void>;
+  deleteClient: (clientId: string) => Promise<void>;
   products: Product[];
   setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
   addProduct: (product: Omit<Product, 'id'>) => Promise<void> | void;

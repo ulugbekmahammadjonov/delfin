@@ -120,3 +120,35 @@ class ClientListPaginationTests(TestCase):
         res_unbl = self.api.post(f'/client/{self.c4.id}/unblacklist/', format='json')
         self.assertEqual(res_unbl.status_code, 200)
         self.assertEqual(res_unbl.data['data']['status'], 'Doimiy mijoz')
+
+    def test_delete_client_preserves_orders_with_null_fk(self):
+        room = Room.objects.create(name='Kichik sauna', capacity=7, price=75000, vip_price=150000)
+        now = timezone.now()
+        order = Order.objects.create(
+            client=self.c4,
+            client_name=self.c4.name,
+            client_phone=self.c4.phone,
+            room=room,
+            order_type='instant',
+            status='completed',
+            person_count=2,
+            duration_hours=1.5,
+            start_datatime=now,
+            end_datatime=now + timedelta(hours=1.5),
+            finished_datatime=now + timedelta(hours=1.5),
+            price=100000,
+            payment_amount=100000,
+            payment_status='full_paid',
+        )
+
+        res = self.api.delete(f'/client/{self.c4.id}/delete/')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['data']['id'], self.c4.id)
+        self.assertFalse(Client.objects.filter(pk=self.c4.id).exists())
+
+        order.refresh_from_db()
+        self.assertIsNone(order.client_id)
+        self.assertEqual(order.client_name, 'Karim New')
+
+        res_404 = self.api.delete(f'/client/{self.c4.id}/delete/')
+        self.assertEqual(res_404.status_code, 404)

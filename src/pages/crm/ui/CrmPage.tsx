@@ -27,10 +27,11 @@ import {
   Loader2,
   ChevronLeft,
   ChevronRight,
+  Trash2,
 } from 'lucide-react';
 
 export default function CrmView() {
-  const { clients, addToBlacklist, removeFromBlacklist, manageClientDebt } = useApp();
+  const { clients, addToBlacklist, removeFromBlacklist, manageClientDebt, deleteClient } = useApp();
   const { isAuthenticated } = useAuth();
 
   // Filter tabs: 'all' | 'bonus_eligible' | 'most_visits' | 'debtors' | 'blacklist'
@@ -54,6 +55,9 @@ export default function CrmView() {
   const [debtNoteInput, setDebtNoteInput] = useState<string>('');
   const [isDebtSubmitting, setIsDebtSubmitting] = useState<boolean>(false);
   const [debtError, setDebtError] = useState<string | null>(null);
+  const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
+  const [isDeletingClient, setIsDeletingClient] = useState<boolean>(false);
+  const [deleteClientError, setDeleteClientError] = useState<string | null>(null);
 
   // Debounce search query
   useEffect(() => {
@@ -253,6 +257,23 @@ export default function CrmView() {
     return items;
   };
 
+  const handleConfirmDeleteClient = async () => {
+    if (!clientToDelete) return;
+    setIsDeletingClient(true);
+    setDeleteClientError(null);
+    try {
+      await deleteClient(clientToDelete.id);
+      if (detailClient && detailClient.id === clientToDelete.id) {
+        setDetailClient(null);
+      }
+      setClientToDelete(null);
+    } catch (err) {
+      setDeleteClientError(err instanceof Error ? err.message : "Mijozni o'chirishda xatolik");
+    } finally {
+      setIsDeletingClient(false);
+    }
+  };
+
   const handleConfirmBlacklist = () => {
     if (!selectedClientForBlacklist || !blacklistReasonInput.trim()) return;
     const targetId = selectedClientForBlacklist.id;
@@ -318,13 +339,11 @@ export default function CrmView() {
             <Users className="w-6 h-6 text-sky-500" />
             Mijozlar Bazasi (CRM)
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            1 yillik mijozlar hisobi, tashriflar dinamikasi, qarzlar va qora ro'yxat nazorati
-          </p>
         </div>
       </div>
 
       {/* Top Banner & KPI Cards */}
+      {/*
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <div
           onClick={() => setActiveTab('all')}
@@ -430,6 +449,7 @@ export default function CrmView() {
           <span className="text-[10px] text-slate-500 dark:text-slate-400">Taqiqlangan</span>
         </div>
       </div>
+      */}
 
       {/* Filter Tabs & Search & Date Filter Controls */}
       <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
@@ -580,12 +600,10 @@ export default function CrmView() {
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 font-bold uppercase text-[10px] tracking-wider">
                 <th className="py-3.5 px-4">Mijoz</th>
-                <th className="py-3.5 px-4">Telefon</th>
                 <th className="py-3.5 px-4 text-center">1 Yillik Tashrif</th>
                 <th className="py-3.5 px-4">Jami Xarid</th>
                 <th className="py-3.5 px-4">Bonus (9-tashrif)</th>
                 <th className="py-3.5 px-4">Qarzdorlik</th>
-                <th className="py-3.5 px-4">Oxirgi Tashrif</th>
                 <th className="py-3.5 px-4">Holati</th>
                 <th className="py-3.5 px-4 text-right">Amallar</th>
               </tr>
@@ -597,7 +615,7 @@ export default function CrmView() {
             >
               {isLoadingPage && displayedClients.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={7} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2 text-xs font-semibold">
                       <Loader2 className="w-4 h-4 text-sky-500 animate-spin" />
                       <span>Mijozlar yuklanmoqda...</span>
@@ -606,7 +624,7 @@ export default function CrmView() {
                 </tr>
               ) : displayedClients.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400 space-y-2">
+                  <td colSpan={7} className="py-12 text-center text-slate-400 space-y-2">
                     <span className="text-2xl block">🔍</span>
                     <p className="font-semibold text-slate-600 dark:text-slate-300">
                       Belgilangan filtrlar bo'yicha hech qanday mijoz topilmadi.
@@ -639,42 +657,24 @@ export default function CrmView() {
                         isBlack ? 'bg-rose-50/30 dark:bg-rose-950/20' : hasDebt ? 'bg-amber-50/20 dark:bg-amber-950/10' : ''
                       }`}
                     >
-                      {/* Name & Avatar */}
+                      {/* Name & Phone */}
                       <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0 ${
-                              isBlack
-                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                                : isVip
-                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                                : 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
-                            }`}
-                          >
-                            {client.name.charAt(0)}
+                        <div>
+                          <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                            <span>{client.name}</span>
+                            {isVip && <span className="text-xs">👑</span>}
                           </div>
-                          <div>
-                            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                              <span>{client.name}</span>
-                              {isVip && <span className="text-xs">👑</span>}
-                            </div>
-                            <span className="text-[10px] text-slate-400">
-                              Ro'yxat: {client.registeredDate || '2025-yildan'}
-                            </span>
-                          </div>
+                          <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-300 whitespace-nowrap block mt-0.5">
+                            {client.phone}
+                          </span>
                         </div>
-                      </td>
-
-                      {/* Phone */}
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-600 dark:text-slate-300">
-                        {client.phone}
                       </td>
 
                       {/* Visits Count */}
                       <td className="py-3.5 px-4 text-center">
                         <div className="flex flex-col items-center gap-1">
                           <span
-                            className={`inline-block px-2.5 py-0.5 rounded-full font-black text-xs ${
+                            className={`inline-block whitespace-nowrap px-2.5 py-0.5 rounded-full font-black text-xs ${
                               client.visitsCount >= 10
                                 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                                 : client.visitsCount >= 5
@@ -693,7 +693,7 @@ export default function CrmView() {
                       </td>
 
                       {/* Total Spent */}
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-800 dark:text-slate-200">
+                      <td className="py-3.5 px-4 font-mono font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
                         {formatSum(client.totalSpent)} UZS
                       </td>
 
@@ -741,21 +741,14 @@ export default function CrmView() {
                         )}
                       </td>
 
-                      {/* Last Visit Date */}
-                      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">
-                        {client.lastVisitDate}
-                      </td>
-
                       {/* Status */}
                       <td className="py-3.5 px-4">
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                          className={`inline-block whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-bold border ${
                             isBlack
                               ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-300 dark:border-rose-800'
-                              : hasDebt
-                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300 dark:border-amber-800'
-                              : isVip
-                              ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                              : client.status === 'Doimiy mijoz'
+                              ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300 border-sky-300 dark:border-sky-800'
                               : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                           }`}
                         >
@@ -766,26 +759,6 @@ export default function CrmView() {
                       {/* Actions */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openDebtModal(client, 'add')}
-                            className="px-2 py-1.5 rounded-xl font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition-colors flex items-center gap-1"
-                            title="Mijozga qarz yozish"
-                          >
-                            <PlusCircle className="w-3.5 h-3.5" />
-                            <span>+ Qarz</span>
-                          </button>
-                          {hasDebt && (
-                            <button
-                              type="button"
-                              onClick={() => openDebtModal(client, 'pay')}
-                              className="px-2 py-1.5 rounded-xl font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition-colors flex items-center gap-1"
-                              title="Qarzni to'lash"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>To'lash</span>
-                            </button>
-                          )}
                           <button
                             type="button"
                             onClick={() => setDetailClient(client)}
@@ -818,6 +791,18 @@ export default function CrmView() {
                               <ShieldAlert className="w-4 h-4" />
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClientToDelete(client);
+                              setDeleteClientError(null);
+                            }}
+                            className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-700 transition-colors"
+                            title="Mijozni o'chirish"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -941,6 +926,18 @@ export default function CrmView() {
                     <span>•</span>
                     <span>Ro'yxatdan o'tgan: {detailClient.registeredDate || '2025-yildan beri'}</span>
                   </div>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                        (detailClient.cancelledCount || 0) > 0
+                          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <AlertTriangle className="w-3 h-3" />
+                      <span>Bekor qilingan bronlar: {detailClient.cancelledCount || 0} marta</span>
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -1013,7 +1010,7 @@ export default function CrmView() {
                     className="px-3 py-1.5 rounded-xl text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 inline-flex items-center gap-1.5 transition-colors"
                   >
                     <PlusCircle className="w-3.5 h-3.5" />
-                    <span>+ Mijozga qarz yozish</span>
+                    <span>Mijozga qarz yozish</span>
                   </button>
                 </div>
               )}
@@ -1115,115 +1112,133 @@ export default function CrmView() {
                 </div>
               )}
 
-              {/* Cancelled Bookings History */}
-              <div className="p-3.5 rounded-2xl bg-rose-50/40 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/60 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-black text-xs text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>Bekor qilingan bronlar</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-black bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
-                    {detailClient.cancelledCount || 0} marta
-                  </span>
-                </div>
-                {detailClient.cancelledDates && detailClient.cancelledDates.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {detailClient.cancelledDates.map((c) => (
-                      <span
-                        key={c.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-mono font-semibold bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/70 text-slate-700 dark:text-slate-200"
-                      >
-                        <span className="text-rose-600 dark:text-rose-400 font-bold">
-                          {formatDateDDMMYYYY(c.date)}
-                          {c.time ? ` ${formatTime24(c.time)}` : ''}
-                        </span>
-                        {c.roomName && (
-                          <span className="text-[10px] font-sans text-slate-400">
-                            • {c.roomName}
-                          </span>
-                        )}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Ushbu mijoz bronni bekor qilmagan.
-                  </p>
-                )}
-              </div>
 
-              {/* 1 Year Visits History Table */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-black text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4 text-sky-500" />
-                    <span>1 Yillik Tashriflar Tarixi ({detailClient.visitsHistory?.length || 0} ta yozuv)</span>
-                  </h3>
-                  <span className="text-[11px] text-slate-400">Oxirgi tashrif: {detailClient.lastVisitDate}</span>
-                </div>
+              {/* 1 Year Visits History Table (includes cancelled bookings) */}
+              {(() => {
+                const combinedHistory = [
+                  ...(detailClient.visitsHistory || []).map((v) => ({
+                    kind: 'visit' as const,
+                    id: `v-${v.id}`,
+                    date: v.date,
+                    time: v.time,
+                    roomName: v.roomName,
+                    guestsCount: v.guestsCount,
+                    durationHours: v.durationHours,
+                    totalAmount: v.totalAmount,
+                    paymentStatus: v.paymentStatus,
+                    notes: v.notes,
+                  })),
+                  ...(detailClient.cancelledDates || []).map((c) => ({
+                    kind: 'cancelled' as const,
+                    id: `c-${c.id}`,
+                    date: c.date,
+                    time: c.time || '',
+                    roomName: c.roomName || 'Sauna',
+                    guestsCount: 0,
+                    durationHours: 0,
+                    totalAmount: 0,
+                    paymentStatus: 'cancelled' as const,
+                    notes: c.bookingDate ? `Bron: ${formatDateDDMMYYYY(c.bookingDate)}${c.bookingTime ? ` ${formatTime24(c.bookingTime)}` : ''}` : 'Bron bekor qilingan',
+                  })),
+                ].sort((a, b) => {
+                  const ak = `${a.date || ''} ${a.time || ''}`;
+                  const bk = `${b.date || ''} ${b.time || ''}`;
+                  return bk.localeCompare(ak);
+                });
 
-                <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 font-bold uppercase text-[10px]">
-                          <th className="py-2.5 px-3">Sana & Vaqt</th>
-                          <th className="py-2.5 px-3">Sauna</th>
-                          <th className="py-2.5 px-3 text-center">Mehmon</th>
-                          <th className="py-2.5 px-3">Davomiyligi</th>
-                          <th className="py-2.5 px-3">Summa</th>
-                          <th className="py-2.5 px-3">Holat</th>
-                          <th className="py-2.5 px-3">Izoh</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
-                        {(!detailClient.visitsHistory || detailClient.visitsHistory.length === 0) ? (
-                          <tr>
-                            <td colSpan={7} className="py-6 text-center text-slate-400">
-                              Tashriflar tarixi topilmadi.
-                            </td>
-                          </tr>
-                        ) : (
-                          detailClient.visitsHistory.map((visit) => (
-                            <tr key={visit.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                              <td className="py-2.5 px-3 font-mono font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                                <div>{visit.date}</div>
-                                <div className="text-[10px] text-slate-400 font-normal">{formatTime24(visit.time)}</div>
-                              </td>
-                              <td className="py-2.5 px-3 whitespace-nowrap">{visit.roomName}</td>
-                              <td className="py-2.5 px-3 text-center font-bold text-sky-600">{visit.guestsCount} kishi</td>
-                              <td className="py-2.5 px-3 whitespace-nowrap">{visit.durationHours} soat</td>
-                              <td className="py-2.5 px-3 font-mono font-bold whitespace-nowrap">
-                                {formatSum(visit.totalAmount)} UZS
-                              </td>
-                              <td className="py-2.5 px-3 whitespace-nowrap">
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                    visit.paymentStatus === 'full'
-                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                      : visit.paymentStatus === 'deposit'
-                                      ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
-                                      : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                                  }`}
-                                >
-                                  {visit.paymentStatus === 'full'
-                                    ? "To'langan"
-                                    : visit.paymentStatus === 'deposit'
-                                    ? 'Zalog'
-                                    : 'Qarz'}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-3 text-slate-500 max-w-[150px] truncate" title={visit.notes || ''}>
-                                {visit.notes || '-'}
-                              </td>
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-black text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <Calendar className="w-4 h-4 text-sky-500" />
+                        <span>1 Yillik Tashriflar Tarixi ({combinedHistory.length} ta yozuv)</span>
+                      </h3>
+                      <span className="text-[11px] text-slate-400">Oxirgi tashrif: {detailClient.lastVisitDate}</span>
+                    </div>
+
+                    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 font-bold uppercase text-[10px]">
+                              <th className="py-2.5 px-3">Sana & Vaqt</th>
+                              <th className="py-2.5 px-3">Sauna</th>
+                              <th className="py-2.5 px-3 text-center">Mehmon</th>
+                              <th className="py-2.5 px-3">Davomiyligi</th>
+                              <th className="py-2.5 px-3">Summa</th>
+                              <th className="py-2.5 px-3">Holat</th>
+                              <th className="py-2.5 px-3">Izoh</th>
                             </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
+                            {combinedHistory.length === 0 ? (
+                              <tr>
+                                <td colSpan={7} className="py-6 text-center text-slate-400">
+                                  Tashriflar tarixi topilmadi.
+                                </td>
+                              </tr>
+                            ) : (
+                              combinedHistory.map((item) => (
+                                <tr
+                                  key={item.id}
+                                  className={
+                                    item.kind === 'cancelled'
+                                      ? 'bg-rose-50/30 dark:bg-rose-950/15 hover:bg-rose-50/60 dark:hover:bg-rose-950/25'
+                                      : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/40'
+                                  }
+                                >
+                                  <td className="py-2.5 px-3 font-mono font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                                    <div>{item.date}</div>
+                                    {item.time && (
+                                      <div className="text-[10px] text-slate-400 font-normal">{formatTime24(item.time)}</div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 whitespace-nowrap">{item.roomName}</td>
+                                  <td className="py-2.5 px-3 text-center font-bold text-sky-600">
+                                    {item.kind === 'cancelled' ? '—' : `${item.guestsCount} kishi`}
+                                  </td>
+                                  <td className="py-2.5 px-3 whitespace-nowrap">
+                                    {item.kind === 'cancelled' ? '—' : `${item.durationHours} soat`}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono font-bold whitespace-nowrap">
+                                    {item.kind === 'cancelled' ? '—' : `${formatSum(item.totalAmount)} UZS`}
+                                  </td>
+                                  <td className="py-2.5 px-3 whitespace-nowrap">
+                                    {item.kind === 'cancelled' ? (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                                        Bekor qilingan
+                                      </span>
+                                    ) : (
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                          item.paymentStatus === 'full'
+                                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                            : item.paymentStatus === 'deposit'
+                                            ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
+                                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                        }`}
+                                      >
+                                        {item.paymentStatus === 'full'
+                                          ? "To'langan"
+                                          : item.paymentStatus === 'deposit'
+                                          ? 'Zalog'
+                                          : 'Qarz'}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-500 max-w-[150px] truncate" title={item.notes || ''}>
+                                    {item.notes || '-'}
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()}
             </div>
 
             {/* Modal Footer */}
@@ -1427,6 +1442,89 @@ export default function CrmView() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Delete Client Confirmation Modal */}
+      {clientToDelete && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => !isDeletingClient && setClientToDelete(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <span className="p-2 rounded-xl bg-rose-500/10 text-rose-500">
+                  <Trash2 className="w-5 h-5" />
+                </span>
+                <h2 className="font-bold text-base text-slate-900 dark:text-white">
+                  Mijozni o'chirish
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={isDeletingClient}
+                onClick={() => setClientToDelete(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                <strong className="text-slate-900 dark:text-white">{clientToDelete.name}</strong> (
+                <span className="font-mono">{clientToDelete.phone}</span>) ni CRM bazasidan
+                o'chirishni xohlaysizmi?
+              </p>
+
+              {(clientToDelete.debtAmount || 0) > 0 && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-bold flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                  <span>
+                    Diqqat! Mijozda {formatSum(clientToDelete.debtAmount)} UZS qarz mavjud.
+                  </span>
+                </div>
+              )}
+
+              <p className="text-xs text-slate-400">
+                Eski tashriflar va kassa tarixi saqlanib qoladi, faqat CRM ro'yxatidan o'chiriladi.
+              </p>
+
+              {deleteClientError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-semibold">
+                  {deleteClientError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={isDeletingClient}
+                  onClick={() => setClientToDelete(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
+                >
+                  Bekor qilish
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingClient}
+                  onClick={handleConfirmDeleteClient}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-sm transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                >
+                  {isDeletingClient ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isDeletingClient ? "O'chirilmoqda..." : "O'chirish"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -228,3 +228,16 @@ class ClientDebtView(APIView):
                 client.recalculate_debt()
 
         return api_success(data=ClientSerializer(client).data)
+
+
+class ClientDeleteView(APIView):
+    def delete(self, request, pk):
+        client = get_object_or_404(Client, pk=pk)
+        client_id = client.id
+        client_name = client.name
+        with transaction.atomic():
+            client.delete()
+        return api_success(
+            data={'id': client_id, 'name': client_name},
+            message="Mijoz o'chirildi.",
+        )
