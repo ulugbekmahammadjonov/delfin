@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '@/app/providers/AppContext';
 import { formatTime24, formatSum, formatNumberInput, parseFormattedNumber } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
+import { TimeInput24 } from '@/shared/ui/TimeInput24';
 import { downloadCsv } from '@/shared/utils/exportUtils';
 import { UserManagementSection } from './UserManagementSection';
 import {
@@ -517,11 +518,11 @@ export default function SettingsView() {
                     <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Boshlanish vaqti
                     </label>
-                    <input
-                      type="time"
+                    <TimeInput24
                       value={bonusStartTime}
-                      onChange={(e) => setBonusStartTime(e.target.value)}
-                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                      onChange={setBonusStartTime}
+                      placeholder="20:00"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
                     />
                     <span className="text-[10px] text-slate-400 mt-0.5 block">Masalan: 20:00</span>
                   </div>
@@ -530,11 +531,11 @@ export default function SettingsView() {
                     <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Tugash vaqti
                     </label>
-                    <input
-                      type="time"
+                    <TimeInput24
                       value={bonusEndTime}
-                      onChange={(e) => setBonusEndTime(e.target.value)}
-                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                      onChange={setBonusEndTime}
+                      placeholder="06:00"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
                     />
                     <span className="text-[10px] text-slate-400 mt-0.5 block">Masalan: 06:00</span>
                   </div>

@@ -10,6 +10,7 @@ const MiniBarPage = lazy(() => import('@/pages/minibar/ui/MiniBarPage'));
 const CrmPage = lazy(() => import('@/pages/crm/ui/CrmPage'));
 const CashierPage = lazy(() => import('@/pages/cashier/ui/CashierPage'));
 const StaffPage = lazy(() => import('@/pages/staff/ui/StaffPage'));
+const StaffMemberShiftsPage = lazy(() => import('@/pages/staff/ui/StaffMemberShiftsPage'));
 const SettingsPage = lazy(() => import('@/pages/settings/ui/SettingsPage'));
 const LoginPage = lazy(() => import('@/pages/login/ui/LoginPage'));
 
@@ -93,6 +94,7 @@ function MainLayout() {
               <Route path="/crm" element={<CrmPage />} />
               <Route path="/cashier" element={<CashierPage />} />
               <Route path="/staff" element={<StaffPage />} />
+              <Route path="/staff/:memberId/shifts" element={<StaffMemberShiftsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

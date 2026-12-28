@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '@/app/providers/AppContext';
 import { StaffMember, StaffShiftRecord } from '@/shared/types';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
+import { DateInputDMY } from '@/shared/ui/DateInputDMY';
 import {
+  formatDateDDMMYYYY,
   formatSum,
   getCurrentDateString,
   getCurrentMonthString,
@@ -38,6 +41,7 @@ import {
 } from 'lucide-react';
 
 export default function StaffPage() {
+  const navigate = useNavigate();
   const {
     userRole,
     staffMembers,
@@ -424,12 +428,10 @@ export default function StaffPage() {
                         Chop Etish
                       </button> */}
                       <button
-                        onClick={() => {
-                          setShiftEmployeeFilter(member.id);
-                          setActiveTab('shifts');
-                        }}
+                        type="button"
+                        onClick={() => navigate(`/staff/${member.id}/shifts`)}
                         className="flex-1 py-1.5 px-3 bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-950/70 text-xs font-semibold rounded-xl flex items-center justify-center gap-1 transition-colors"
-                        title="Kunbay smenalarini ko'rish"
+                        title="Xodimning smenalar tabelini ochish"
                       >
                         <span>Smenalar</span>
                         <ChevronRight className="w-4 h-4" />
@@ -588,11 +590,10 @@ export default function StaffPage() {
 
               {/* Date Filter */}
               <div>
-                <input
-                  type="date"
+                <DateInputDMY
                   value={shiftDateFilter}
-                  onChange={(e) => setShiftDateFilter(e.target.value)}
-                  className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  onChange={setShiftDateFilter}
+                  className="px-3 py-1.5 min-w-[130px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold"
                 />
               </div>
 
@@ -641,7 +642,7 @@ export default function StaffPage() {
                 Kunlik Smenalar Tarixi ({filteredDailyShifts.length})
               </h3>
               <span className="text-xs text-slate-400 font-medium">
-                {shiftDateFilter ? `Tanlangan sana: ${shiftDateFilter}` : 'Barcha kunlar'}
+                {shiftDateFilter ? `Tanlangan sana: ${formatDateDDMMYYYY(shiftDateFilter)}` : 'Barcha kunlar'}
               </span>
             </div>
 
@@ -680,7 +681,7 @@ export default function StaffPage() {
                           </div>
                           <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
                             <Calendar className="w-3 h-3 text-sky-500" />
-                            {shift.date}
+                            {formatDateDDMMYYYY(shift.date)}
                           </div>
                         </td>
 
@@ -924,7 +925,7 @@ export default function StaffPage() {
                     <div className="flex items-center justify-between">
                       <span className="text-slate-500 dark:text-slate-400">Ishga kirgan:</span>
                       <span className="font-medium text-slate-600 dark:text-slate-300">
-                        {member.hireDate || '—'}
+                        {formatDateDDMMYYYY(member.hireDate) || '—'}
                       </span>
                     </div>
                   </div>
