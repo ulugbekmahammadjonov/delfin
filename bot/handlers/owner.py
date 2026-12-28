@@ -14,6 +14,7 @@ from keyboards import (
 )
 
 router = Router()
+router.message.filter(F.chat.type == 'private')
 
 
 class AdvanceForm(StatesGroup):

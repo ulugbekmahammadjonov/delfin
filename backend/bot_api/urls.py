@@ -3,6 +3,7 @@ from .views import (
     BotAuthLinkView,
     BotAuthMeView,
     BotOwnerAdvanceCreateView,
+    BotOwnerAttendanceTopicView,
     BotOwnerBookingsView,
     BotOwnerOverviewView,
     BotOwnerSessionsView,
@@ -23,6 +24,7 @@ urlpatterns = [
     path('owner/bookings/', BotOwnerBookingsView.as_view(), name='bot-owner-bookings'),
     path('owner/staff/', BotOwnerStaffListView.as_view(), name='bot-owner-staff'),
     path('owner/advance/', BotOwnerAdvanceCreateView.as_view(), name='bot-owner-advance'),
+    path('owner/attendance-topic/', BotOwnerAttendanceTopicView.as_view(), name='bot-owner-attendance-topic'),
     # Staff endpoints
     path('staff/check-in/', BotStaffCheckInView.as_view(), name='bot-staff-check-in'),
     path('staff/check-out/', BotStaffCheckOutView.as_view(), name='bot-staff-check-out'),

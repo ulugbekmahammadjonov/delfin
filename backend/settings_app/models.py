@@ -22,6 +22,8 @@ class StaffPayrollSettings(models.Model):
     bonus_start_time = models.CharField(max_length=10, default='20:00')
     bonus_end_time = models.CharField(max_length=10, default='06:00')
     bonus_hourly_rate = models.FloatField(default=25000)
+    telegram_group_chat_id = models.BigIntegerField(null=True, blank=True)
+    telegram_attendance_thread_id = models.IntegerField(null=True, blank=True)
 
     @classmethod
     def get_solo(cls):

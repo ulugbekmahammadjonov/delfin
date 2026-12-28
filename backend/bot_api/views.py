@@ -55,6 +55,16 @@ def _get_owner_telegram_ids() -> list[int]:
     )
 
 
+def _get_attendance_topic():
+    payroll = StaffPayrollSettings.get_solo()
+    if not payroll.telegram_group_chat_id:
+        return None
+    return {
+        'chat_id': int(payroll.telegram_group_chat_id),
+        'message_thread_id': payroll.telegram_attendance_thread_id,
+    }
+
+
 def _resolve_actor(telegram_id: int):
     owner = User.objects.filter(role='super_admin', is_active=True, telegram_id=telegram_id).first()
     if owner:
@@ -582,6 +592,60 @@ class BotOwnerAdvanceCreateView(BotBaseView):
         )
 
 
+class BotOwnerAttendanceTopicView(BotBaseView):
+    def get(self, request):
+        _, err = self._require_owner(request)
+        if err:
+            return err
+        return api_success(data=_get_attendance_topic() or {})
+
+    def post(self, request):
+        owner, err = self._require_owner(request)
+        if err:
+            return err
+
+        raw_chat_id = request.data.get('chat_id')
+        raw_thread_id = request.data.get('message_thread_id')
+        try:
+            chat_id = int(raw_chat_id)
+        except (TypeError, ValueError):
+            return api_error("chat_id noto'g'ri.", status_code=status.HTTP_400_BAD_REQUEST)
+
+        thread_id = None
+        if raw_thread_id not in (None, '', 0, '0'):
+            try:
+                thread_id = int(raw_thread_id)
+            except (TypeError, ValueError):
+                return api_error("message_thread_id noto'g'ri.", status_code=status.HTTP_400_BAD_REQUEST)
+
+        payroll = StaffPayrollSettings.get_solo()
+        payroll.telegram_group_chat_id = chat_id
+        payroll.telegram_attendance_thread_id = thread_id
+        payroll.save(update_fields=['telegram_group_chat_id', 'telegram_attendance_thread_id'])
+
+        ActionLog.objects.create(
+            time_str=timezone.localtime(timezone.now()).strftime('%H:%M'),
+            author=f"Boshliq ({owner.username})",
+            action=f"BOT: Davomat mavzusi bog'landi (chat_id={chat_id}, thread_id={thread_id})",
+        )
+        return api_success(data=_get_attendance_topic())
+
+    def delete(self, request):
+        owner, err = self._require_owner(request)
+        if err:
+            return err
+        payroll = StaffPayrollSettings.get_solo()
+        payroll.telegram_group_chat_id = None
+        payroll.telegram_attendance_thread_id = None
+        payroll.save(update_fields=['telegram_group_chat_id', 'telegram_attendance_thread_id'])
+        ActionLog.objects.create(
+            time_str=timezone.localtime(timezone.now()).strftime('%H:%M'),
+            author=f"Boshliq ({owner.username})",
+            action="BOT: Davomat mavzusi uzildi",
+        )
+        return api_success(data={})
+
+
 class BotStaffCheckInView(BotBaseView):
     def post(self, request):
         member, err = self._require_staff(request)
@@ -637,6 +701,7 @@ class BotStaffCheckInView(BotBaseView):
                 'date': shift.date,
                 'check_in_time': shift.check_in_time,
                 'owner_telegram_ids': _get_owner_telegram_ids(),
+                'attendance_topic': _get_attendance_topic(),
             }
         )
 
@@ -679,6 +744,7 @@ class BotStaffCheckOutView(BotBaseView):
                 'break_hours': float(shift.break_hours or 0),
                 'total_work_hours': float(shift.total_work_hours or 0),
                 'owner_telegram_ids': _get_owner_telegram_ids(),
+                'attendance_topic': _get_attendance_topic(),
             }
         )
 
@@ -719,6 +785,7 @@ class BotStaffBreakStartView(BotBaseView):
                 'start_time': brk.start_time,
                 'reason': brk.reason,
                 'owner_telegram_ids': _get_owner_telegram_ids(),
+                'attendance_topic': _get_attendance_topic(),
             }
         )
 
@@ -759,6 +826,7 @@ class BotStaffBreakEndView(BotBaseView):
                 'duration_minutes': brk.duration_minutes,
                 'total_break_hours': float(shift.break_hours or 0),
                 'owner_telegram_ids': _get_owner_telegram_ids(),
+                'attendance_topic': _get_attendance_topic(),
             }
         )
 
