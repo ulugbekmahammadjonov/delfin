@@ -57,17 +57,23 @@ export default function StaffMemberShiftsPage() {
   }, [staffShifts, memberId, selectedMonth]);
 
   const totals = useMemo(() => {
-    return memberShifts.reduce(
+    const raw = memberShifts.reduce(
       (acc, s) => {
         acc.breakHours += Number(s.breakHours) || 0;
         acc.workHours += Number(s.totalWorkHours) || 0;
         acc.earned += Number(s.earnedAmount) || 0;
         acc.advance += Number(s.cashAdvance) || 0;
         acc.balance += Number(s.balance) || 0;
+        acc.shiftDebtSum += Number(s.debtAmount ?? Math.max(0, (Number(s.cashAdvance) || 0) - (Number(s.earnedAmount) || 0))) || 0;
         return acc;
       },
-      { breakHours: 0, workHours: 0, earned: 0, advance: 0, balance: 0 }
+      { breakHours: 0, workHours: 0, earned: 0, advance: 0, balance: 0, shiftDebtSum: 0 }
     );
+    return {
+      ...raw,
+      payable: Math.max(0, raw.balance),
+      debt: Math.max(0, raw.advance - raw.earned),
+    };
   }, [memberShifts]);
 
   if (!member) {
@@ -99,10 +105,11 @@ export default function StaffMemberShiftsPage() {
           <button
             type="button"
             onClick={() => navigate('/staff')}
-            className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm transition-colors"
             title="Orqaga (Xodimlar va Ish haqi)"
           >
             <ArrowLeft className="w-4 h-4" />
+            <span>Orqaga</span>
           </button>
 
           <div>
@@ -119,19 +126,10 @@ export default function StaffMemberShiftsPage() {
             </div>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setIsAddShiftOpen(true)}
-          className="px-4 py-2.5 text-xs font-bold text-white bg-sky-500 hover:bg-sky-600 active:scale-95 rounded-xl shadow-lg shadow-sky-500/20 transition-all flex items-center gap-1.5 self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Smena Kiritish</span>
-        </button>
       </div>
 
       {/* KPI Summary Cards */}
-      <div className={`grid grid-cols-2 ${userRole === 'super_admin' ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3`}>
+      <div className={`grid grid-cols-2 ${userRole === 'super_admin' ? 'lg:grid-cols-5' : 'lg:grid-cols-3'} gap-3`}>
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -179,24 +177,47 @@ export default function StaffMemberShiftsPage() {
         </div>
 
         {userRole === 'super_admin' && (
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Qo'lga tegishi kerak
-              </span>
-              <DollarSign className="w-4 h-4 text-emerald-500" />
+          <>
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Qo'lga tegishi kerak
+                </span>
+                <DollarSign className="w-4 h-4 text-emerald-500" />
+              </div>
+              <div className="text-xl font-black font-mono text-emerald-600 dark:text-emerald-400">
+                {formatSum(totals.payable)} <span className="text-xs font-sans">so'm</span>
+              </div>
+              <span className="text-[11px] text-slate-400 mt-1 block">Avans ayirilgan qoldiq</span>
             </div>
+
             <div
-              className={`text-xl font-black font-mono ${
-                totals.balance >= 0
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-rose-600 dark:text-rose-400'
+              className={`p-4 rounded-2xl border shadow-sm ${
+                totals.debt > 0
+                  ? 'bg-rose-500/10 border-rose-500/30'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
               }`}
             >
-              {formatSum(totals.balance)} <span className="text-xs font-sans">so'm</span>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Qarz
+                </span>
+                <Wallet className={`w-4 h-4 ${totals.debt > 0 ? 'text-rose-500' : 'text-slate-400'}`} />
+              </div>
+              <div
+                className={`text-xl font-black font-mono ${
+                  totals.debt > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                {formatSum(totals.debt)} <span className="text-xs font-sans">so'm</span>
+              </div>
+              <span className="text-[11px] text-slate-400 mt-1 block">
+                {totals.debt > 0 ? 'Avans ish haqqidan oshgan' : "Qarz yo'q"}
+              </span>
             </div>
-            <span className="text-[11px] text-slate-400 mt-1 block">Avans ayirilgan qoldiq</span>
-          </div>
+          </>
         )}
       </div>
 
@@ -219,14 +240,24 @@ export default function StaffMemberShiftsPage() {
 
       {/* Dedicated Employee Shifts Tabel */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/40">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/40">
           <h2 className="font-bold text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <Calendar className="w-4 h-4 text-sky-500" />
             <span>Kunbay Smena va Davomat Tabeli</span>
           </h2>
-          <span className="text-xs text-slate-400 font-medium">
-            {selectedMonth ? `Oy: ${selectedMonth}` : 'Barcha davr'}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-400 font-medium">
+              {selectedMonth ? `Oy: ${selectedMonth}` : 'Barcha davr'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsAddShiftOpen(true)}
+              className="px-3.5 py-2 text-xs font-bold text-white bg-sky-500 hover:bg-sky-600 active:scale-95 rounded-xl shadow-lg shadow-sky-500/20 transition-all flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Smena Kiritish</span>
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -367,7 +398,19 @@ export default function StaffMemberShiftsPage() {
                   <td className="py-3 px-4 text-right font-mono text-amber-600 dark:text-amber-400">
                     {formatSum(totals.advance)} so'm
                   </td>
-                  <td></td>
+                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                    {userRole === 'super_admin' && (
+                      <span
+                        className={`font-mono ${
+                          totals.debt > 0
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-slate-400 dark:text-slate-500'
+                        }`}
+                      >
+                        Qarz: {formatSum(totals.debt)} so'm
+                      </span>
+                    )}
+                  </td>
                 </tr>
               </tfoot>
             )}

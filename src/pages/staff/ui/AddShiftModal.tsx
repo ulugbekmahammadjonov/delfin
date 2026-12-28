@@ -127,7 +127,8 @@ export default function AddShiftModal({
   const netHours = breakdown.netHours;
   const earnedAmount = breakdown.totalEarned;
   const advanceAmount = Math.max(0, parseInt(cashAdvance.replace(/\s/g, ''), 10) || 0);
-  const remainingBalance = earnedAmount - advanceAmount;
+  const payableBalance = Math.max(0, earnedAmount - advanceAmount);
+  const shiftDebt = Math.max(0, advanceAmount - earnedAmount);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -405,31 +406,57 @@ export default function AddShiftModal({
               </div>
             )}
 
-            <div className={`grid grid-cols-2 ${userRole === 'super_admin' ? 'sm:grid-cols-4' : 'sm:grid-cols-2'} gap-3 pt-1`}>
-              <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Sof ish soati</span>
-                <span className="text-sm font-black text-sky-600 dark:text-sky-400">{netHours} soat</span>
-                <span className="text-[9px] text-slate-400 block">({grossHours} - {parsedBreak})</span>
-              </div>
-              {userRole === 'super_admin' && (
+            <div className="space-y-2.5 pt-1">
+              <div className={`grid grid-cols-2 ${userRole === 'super_admin' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
                 <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Hisoblangan haq</span>
-                  <span className="text-sm font-black text-indigo-600 dark:text-indigo-400">{formatSum(earnedAmount)} so'm</span>
-                  <span className="text-[9px] text-slate-400 block">Jami maosh</span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Sof ish soati</span>
+                  <span className="text-sm font-black text-sky-600 dark:text-sky-400">{netHours} soat</span>
+                  <span className="text-[9px] text-slate-400 block">({grossHours} - {parsedBreak})</span>
                 </div>
-              )}
-              <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Olingan pul (avans)</span>
-                <span className="text-sm font-black text-amber-600 dark:text-amber-400">{formatSum(advanceAmount)} so'm</span>
-                <span className="text-[9px] text-slate-400 block">Kassadan berildi</span>
-              </div>
-              {userRole === 'super_admin' && (
+                {userRole === 'super_admin' && (
+                  <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Hisoblangan haq</span>
+                    <span className="text-sm font-black text-indigo-600 dark:text-indigo-400">{formatSum(earnedAmount)} so'm</span>
+                    <span className="text-[9px] text-slate-400 block">Jami maosh</span>
+                  </div>
+                )}
                 <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">To'lanadigan qoldiq</span>
-                  <span className={`text-sm font-black ${remainingBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                    {formatSum(remainingBalance)} so'm
-                  </span>
-                  <span className="text-[9px] text-slate-400 block">Qo'lga tegishi kerak</span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Olingan pul (avans)</span>
+                  <span className="text-sm font-black text-amber-600 dark:text-amber-400">{formatSum(advanceAmount)} so'm</span>
+                  <span className="text-[9px] text-slate-400 block">Kassadan berildi</span>
+                </div>
+              </div>
+
+              {userRole === 'super_admin' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">To'lanadigan qoldiq</span>
+                    <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+                      {formatSum(payableBalance)} so'm
+                    </span>
+                    <span className="text-[9px] text-slate-400 block">Qo'lga tegishi kerak</span>
+                  </div>
+                  <div
+                    className={`p-2.5 rounded-lg border ${
+                      shiftDebt > 0
+                        ? 'bg-rose-500/10 border-rose-500/30'
+                        : 'bg-white/80 dark:bg-slate-900/80 border-slate-200/60 dark:border-slate-800'
+                    }`}
+                  >
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Qarz</span>
+                    <span
+                      className={`text-sm font-black ${
+                        shiftDebt > 0
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      {formatSum(shiftDebt)} so'm
+                    </span>
+                    <span className="text-[9px] text-slate-400 block">
+                      {shiftDebt > 0 ? "Avans ish haqqidan oshib ketdi" : "Qarz yo'q"}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>

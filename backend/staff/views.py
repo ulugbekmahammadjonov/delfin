@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.views import APIView
@@ -101,6 +102,31 @@ class StaffMemberCreateView(APIView):
         return api_success(data=StaffMemberSerializer(member).data)
 
 
+def sync_member_debt(member_ids=None):
+    """Persist cumulative debt (max(0, total_advance - total_earned)) on StaffMember rows."""
+    qs = StaffMember.objects.all()
+    if member_ids is not None:
+        ids = list(set(member_ids))
+        if not ids:
+            return
+        qs = qs.filter(id__in=ids)
+
+    totals_by_member = {
+        row['employee_id']: (float(row['total_earned'] or 0), float(row['total_advance'] or 0))
+        for row in StaffShift.objects.filter(employee__in=qs)
+        .values('employee_id')
+        .annotate(total_earned=Sum('earned_amount'), total_advance=Sum('cash_advance'))
+    }
+
+    members = list(qs)
+    for member in members:
+        earned, advance = totals_by_member.get(member.id, (0.0, 0.0))
+        member.debt_amount = max(0.0, advance - earned)
+
+    if members:
+        StaffMember.objects.bulk_update(members, ['debt_amount'])
+
+
 def recalculate_current_month_shifts(member_id=None, update_hourly_rate=None):
     """Recalculate shifts in the current month whenever bonus settings or a member's rate change."""
     current_month = timezone.localdate().strftime('%Y-%m')
@@ -112,7 +138,9 @@ def recalculate_current_month_shifts(member_id=None, update_hourly_rate=None):
     if not shifts:
         return 0
 
+    affected_member_ids = set()
     for shift in shifts:
+        affected_member_ids.add(shift.employee_id)
         if update_hourly_rate is not None:
             shift.hourly_rate = float(update_hourly_rate)
         calc = calculate_shift_breakdown(
@@ -121,12 +149,14 @@ def recalculate_current_month_shifts(member_id=None, update_hourly_rate=None):
             float(shift.break_hours or 0),
             float(shift.hourly_rate or 20000),
         )
+        advance = float(shift.cash_advance or 0)
         shift.regular_hours = calc['regular_hours']
         shift.bonus_hours = calc['bonus_hours']
         shift.total_work_hours = calc['total_work_hours']
         shift.bonus_hourly_rate = calc['bonus_hourly_rate']
         shift.earned_amount = calc['earned_amount']
-        shift.balance = calc['earned_amount'] - float(shift.cash_advance or 0)
+        shift.balance = calc['earned_amount'] - advance
+        shift.debt_amount = max(0.0, advance - calc['earned_amount'])
 
     StaffShift.objects.bulk_update(
         shifts,
@@ -138,8 +168,10 @@ def recalculate_current_month_shifts(member_id=None, update_hourly_rate=None):
             'bonus_hourly_rate',
             'earned_amount',
             'balance',
+            'debt_amount',
         ],
     )
+    sync_member_debt(affected_member_ids)
     return len(shifts)
 
 
@@ -192,35 +224,39 @@ class StaffShiftCreateView(APIView):
         )
         advance = float(data.get('cash_advance') or 0)
         balance = calc['earned_amount'] - advance
+        debt_amount = max(0.0, advance - calc['earned_amount'])
 
-        shift = StaffShift.objects.create(
-            employee=employee,
-            employee_name=employee.name,
-            date=data.get('date', timezone.localdate().isoformat()),
-            check_in_time=check_in_time,
-            check_out_time=check_out_time,
-            break_hours=float(data.get('break_hours') or 0),
-            break_reason=data.get('break_reason', ''),
-            regular_hours=calc['regular_hours'],
-            bonus_hours=calc['bonus_hours'],
-            total_work_hours=calc['total_work_hours'],
-            hourly_rate=rate,
-            bonus_hourly_rate=calc['bonus_hourly_rate'],
-            earned_amount=calc['earned_amount'],
-            cash_advance=advance,
-            balance=balance,
-            notes=data.get('notes', ''),
-            recorded_by=data.get('recorded_by') or request.user.username,
-        )
-
-        if advance > 0 and data.get('sync_to_cashier', True):
-            Expense.objects.create(
-                category='Xodimlarga avans / ish haqi',
-                amount=advance,
-                note=f"{employee.name} ga berilgan avans ({shift.date})",
-                author=shift.recorded_by,
-                time_str=timezone.localtime(timezone.now()).strftime('%H:%M'),
+        with transaction.atomic():
+            shift = StaffShift.objects.create(
+                employee=employee,
+                employee_name=employee.name,
+                date=data.get('date', timezone.localdate().isoformat()),
+                check_in_time=check_in_time,
+                check_out_time=check_out_time,
+                break_hours=float(data.get('break_hours') or 0),
+                break_reason=data.get('break_reason', ''),
+                regular_hours=calc['regular_hours'],
+                bonus_hours=calc['bonus_hours'],
+                total_work_hours=calc['total_work_hours'],
+                hourly_rate=rate,
+                bonus_hourly_rate=calc['bonus_hourly_rate'],
+                earned_amount=calc['earned_amount'],
+                cash_advance=advance,
+                balance=balance,
+                debt_amount=debt_amount,
+                notes=data.get('notes', ''),
+                recorded_by=data.get('recorded_by') or request.user.username,
             )
+            sync_member_debt([employee.id])
+
+            if advance > 0 and data.get('sync_to_cashier', True):
+                Expense.objects.create(
+                    category='Xodimlarga avans / ish haqi',
+                    amount=advance,
+                    note=f"{employee.name} ga berilgan avans ({shift.date})",
+                    author=shift.recorded_by,
+                    time_str=timezone.localtime(timezone.now()).strftime('%H:%M'),
+                )
 
         return api_success(data=StaffShiftSerializer(shift).data)
 
@@ -236,21 +272,24 @@ class StaffShiftUpdateView(APIView):
         advance = float(data.get('cash_advance', shift.cash_advance) or 0)
 
         calc = calculate_shift_breakdown(check_in, check_out, break_hours, rate)
-        shift.date = data.get('date', shift.date)
-        shift.check_in_time = check_in
-        shift.check_out_time = check_out
-        shift.break_hours = break_hours
-        shift.break_reason = data.get('break_reason', shift.break_reason)
-        shift.hourly_rate = rate
-        shift.cash_advance = advance
-        shift.notes = data.get('notes', shift.notes)
-        shift.regular_hours = calc['regular_hours']
-        shift.bonus_hours = calc['bonus_hours']
-        shift.total_work_hours = calc['total_work_hours']
-        shift.bonus_hourly_rate = calc['bonus_hourly_rate']
-        shift.earned_amount = calc['earned_amount']
-        shift.balance = calc['earned_amount'] - advance
-        shift.save()
+        with transaction.atomic():
+            shift.date = data.get('date', shift.date)
+            shift.check_in_time = check_in
+            shift.check_out_time = check_out
+            shift.break_hours = break_hours
+            shift.break_reason = data.get('break_reason', shift.break_reason)
+            shift.hourly_rate = rate
+            shift.cash_advance = advance
+            shift.notes = data.get('notes', shift.notes)
+            shift.regular_hours = calc['regular_hours']
+            shift.bonus_hours = calc['bonus_hours']
+            shift.total_work_hours = calc['total_work_hours']
+            shift.bonus_hourly_rate = calc['bonus_hourly_rate']
+            shift.earned_amount = calc['earned_amount']
+            shift.balance = calc['earned_amount'] - advance
+            shift.debt_amount = max(0.0, advance - calc['earned_amount'])
+            shift.save()
+            sync_member_debt([shift.employee_id])
 
         return api_success(data=StaffShiftSerializer(shift).data)
 
@@ -258,5 +297,8 @@ class StaffShiftUpdateView(APIView):
 class StaffShiftDeleteView(APIView):
     def delete(self, request, pk):
         shift = get_object_or_404(StaffShift, pk=pk)
-        shift.delete()
+        employee_id = shift.employee_id
+        with transaction.atomic():
+            shift.delete()
+            sync_member_debt([employee_id])
         return api_success(data={})

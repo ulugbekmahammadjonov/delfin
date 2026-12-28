@@ -73,6 +73,79 @@ class StaffMemberApiTests(TestCase):
         self.assertEqual(data['total_work_hours'], 0.0)
         self.assertEqual(data['earned_amount'], 0.0)
         self.assertEqual(data['balance'], -50000.0)
+        self.assertEqual(data['debt_amount'], 50000.0)
+        member.refresh_from_db()
+        self.assertEqual(member.debt_amount, 50000.0)
+
+    def test_staff_debt_when_advance_exceeds_salary(self):
+        payroll = StaffPayrollSettings.get_solo()
+        payroll.bonus_enabled = False
+        payroll.save()
+
+        member = StaffMember.objects.create(name='Qarz Xodim', role='', phone='+998901112244', hourly_rate=20000)
+
+        # Shift 1: 4h * 20 000 = 80 000 earned, 150 000 advance -> debt 70 000
+        res1 = self.api.post(
+            '/staff/shifts/create/',
+            {
+                'employee': member.id,
+                'date': '2026-12-20',
+                'check_in_time': '08:00',
+                'check_out_time': '12:00',
+                'break_hours': 0,
+                'cash_advance': 150000,
+                'sync_to_cashier': False,
+            },
+            format='json',
+        )
+        self.assertEqual(res1.status_code, 200)
+        self.assertEqual(res1.data['data']['earned_amount'], 80000.0)
+        self.assertEqual(res1.data['data']['balance'], -70000.0)
+        self.assertEqual(res1.data['data']['debt_amount'], 70000.0)
+        member.refresh_from_db()
+        self.assertEqual(member.debt_amount, 70000.0)
+
+        # Shift 2: 5h * 20 000 = 100 000 earned, 0 advance -> covers previous debt
+        res2 = self.api.post(
+            '/staff/shifts/create/',
+            {
+                'employee': member.id,
+                'date': '2026-12-21',
+                'check_in_time': '08:00',
+                'check_out_time': '13:00',
+                'break_hours': 0,
+                'cash_advance': 0,
+                'sync_to_cashier': False,
+            },
+            format='json',
+        )
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.data['data']['debt_amount'], 0.0)
+        member.refresh_from_db()
+        self.assertEqual(member.debt_amount, 0.0)
+
+        # Update Shift 2 advance to 120 000 -> total earned 180 000, advance 270 000 -> debt 90 000
+        res_upd = self.api.patch(
+            f"/staff/shifts/{res2.data['data']['id']}/update/",
+            {'cash_advance': 120000},
+            format='json',
+        )
+        self.assertEqual(res_upd.status_code, 200)
+        self.assertEqual(res_upd.data['data']['debt_amount'], 20000.0)
+        member.refresh_from_db()
+        self.assertEqual(member.debt_amount, 90000.0)
+
+        # Delete Shift 2 -> back to Shift 1's 70 000 debt
+        res_del = self.api.delete(f"/staff/shifts/{res2.data['data']['id']}/delete/")
+        self.assertEqual(res_del.status_code, 200)
+        member.refresh_from_db()
+        self.assertEqual(member.debt_amount, 70000.0)
+
+        # Check member list API exposes debt_amount
+        res_list = self.api.get('/staff/members/')
+        self.assertEqual(res_list.status_code, 200)
+        row = next(m for m in res_list.data['data'] if m['id'] == member.id)
+        self.assertEqual(row['debt_amount'], 70000.0)
 
     def test_updating_bonus_recalculates_only_current_month_shifts(self):
         today = timezone.localdate()

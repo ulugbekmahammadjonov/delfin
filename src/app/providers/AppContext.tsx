@@ -1732,38 +1732,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     soundManager.playSuccess();
   };
 
+  const syncMemberDebtLocal = (nextShifts: StaffShiftRecord[]) => {
+    const totals = new Map<string, { earned: number; advance: number }>();
+    for (const s of nextShifts) {
+      const prev = totals.get(s.employeeId) || { earned: 0, advance: 0 };
+      totals.set(s.employeeId, {
+        earned: prev.earned + (Number(s.earnedAmount) || 0),
+        advance: prev.advance + (Number(s.cashAdvance) || 0),
+      });
+    }
+    setStaffMembers((prev) =>
+      prev.map((m) => {
+        const t = totals.get(m.id);
+        const debtAmount = t ? Math.max(0, t.advance - t.earned) : 0;
+        return m.debtAmount === debtAmount ? m : { ...m, debtAmount };
+      })
+    );
+  };
+
   const recalculateCurrentMonthShiftsLocal = (
     nextBonusConfig: StaffBonusConfig,
     overrideMember?: { id: string; hourlyRate: number }
   ) => {
     const currentMonth = new Date().toISOString().slice(0, 7);
-    setStaffShifts((prev) =>
-      prev.map((shift) => {
-        if (!shift.date.startsWith(currentMonth)) return shift;
-        const rate =
-          overrideMember && shift.employeeId === overrideMember.id
-            ? overrideMember.hourlyRate
-            : shift.hourlyRate || defaultStaffHourlyRate;
-        const breakdown = calculateShiftBreakdown(
-          shift.checkInTime,
-          shift.checkOutTime,
-          shift.breakHours,
-          rate,
-          nextBonusConfig
-        );
-        const advance = Math.round(Number(shift.cashAdvance) || 0);
-        return {
-          ...shift,
-          hourlyRate: rate,
-          regularHours: breakdown.regularHours,
-          bonusHours: breakdown.bonusHours,
-          totalWorkHours: breakdown.netHours,
-          bonusHourlyRate: nextBonusConfig.enabled ? nextBonusConfig.bonusHourlyRate : undefined,
-          earnedAmount: breakdown.totalEarned,
-          balance: breakdown.totalEarned - advance,
-        };
-      })
-    );
+    const nextShifts = staffShifts.map((shift) => {
+      if (!shift.date.startsWith(currentMonth)) return shift;
+      const rate =
+        overrideMember && shift.employeeId === overrideMember.id
+          ? overrideMember.hourlyRate
+          : shift.hourlyRate || defaultStaffHourlyRate;
+      const breakdown = calculateShiftBreakdown(
+        shift.checkInTime,
+        shift.checkOutTime,
+        shift.breakHours,
+        rate,
+        nextBonusConfig
+      );
+      const advance = Math.round(Number(shift.cashAdvance) || 0);
+      return {
+        ...shift,
+        hourlyRate: rate,
+        regularHours: breakdown.regularHours,
+        bonusHours: breakdown.bonusHours,
+        totalWorkHours: breakdown.netHours,
+        bonusHourlyRate: nextBonusConfig.enabled ? nextBonusConfig.bonusHourlyRate : undefined,
+        earnedAmount: breakdown.totalEarned,
+        balance: breakdown.totalEarned - advance,
+        debtAmount: Math.max(0, advance - breakdown.totalEarned),
+      };
+    });
+    setStaffShifts(nextShifts);
+    syncMemberDebtLocal(nextShifts);
   };
 
   // Staff & Payroll Management Methods
@@ -1776,6 +1795,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         .then(() => {
           queryClient.invalidateQueries({ queryKey: queryKeys.payroll });
           queryClient.invalidateQueries({ queryKey: queryKeys.staffShifts });
+          queryClient.invalidateQueries({ queryKey: queryKeys.staffMembers });
         })
         .catch(() => {});
     }
@@ -1793,6 +1813,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         .then(() => {
           queryClient.invalidateQueries({ queryKey: queryKeys.payroll });
           queryClient.invalidateQueries({ queryKey: queryKeys.staffShifts });
+          queryClient.invalidateQueries({ queryKey: queryKeys.staffMembers });
         })
         .catch(() => {});
     }
@@ -1840,6 +1861,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         .then(() => {
           if (updates.hourlyRate !== undefined) {
             queryClient.invalidateQueries({ queryKey: queryKeys.staffShifts });
+            queryClient.invalidateQueries({ queryKey: queryKeys.staffMembers });
           }
         })
         .catch(() => {});
@@ -1860,7 +1882,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addStaffShift = (
-    shiftData: Omit<StaffShiftRecord, 'id' | 'totalWorkHours' | 'earnedAmount' | 'balance' | 'createdAt'>,
+    shiftData: Omit<StaffShiftRecord, 'id' | 'totalWorkHours' | 'earnedAmount' | 'balance' | 'debtAmount' | 'createdAt'>,
     syncToCashier: boolean = true
   ): StaffShiftRecord => {
     const rate = shiftData.hourlyRate || defaultStaffHourlyRate;
@@ -1874,6 +1896,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const earned = breakdown.totalEarned;
     const advance = Math.round(Number(shiftData.cashAdvance) || 0);
     const bal = earned - advance;
+    const debt = Math.max(0, advance - earned);
 
     const newShift: StaffShiftRecord = {
       ...shiftData,
@@ -1886,15 +1909,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       earnedAmount: earned,
       cashAdvance: advance,
       balance: bal,
+      debtAmount: debt,
       createdAt: new Date().toISOString(),
     };
 
-    setStaffShifts((prev) => [newShift, ...prev]);
+    const nextShifts = [newShift, ...staffShifts];
+    setStaffShifts(nextShifts);
+    syncMemberDebtLocal(nextShifts);
     if (isAuthenticated && /^\d+$/.test(shiftData.employeeId)) {
       staffApi.createShift(shiftData, syncToCashier).then((res) => {
         if (res?.data) {
           const saved = mapBackendStaffShift(res.data);
           setStaffShifts((prev) => [saved, ...prev.filter((s) => s.id !== newShift.id)]);
+          queryClient.invalidateQueries({ queryKey: queryKeys.staffMembers });
           if (advance > 0 && syncToCashier) {
             queryClient.invalidateQueries({ queryKey: queryKeys.cashierAll });
           }
@@ -1916,45 +1943,58 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateStaffShift = (id: string, updates: Partial<StaffShiftRecord>) => {
-    setStaffShifts((prev) =>
-      prev.map((shift) => {
-        if (shift.id !== id) return shift;
-        const merged = { ...shift, ...updates };
-        const rate = merged.hourlyRate || defaultStaffHourlyRate;
-        const breakdown = calculateShiftBreakdown(
-          merged.checkInTime,
-          merged.checkOutTime,
-          merged.breakHours,
-          rate,
-          staffBonusConfig
-        );
-        const earned = breakdown.totalEarned;
-        const advance = Math.round(Number(merged.cashAdvance) || 0);
-        const bal = earned - advance;
-        return {
-          ...merged,
-          regularHours: breakdown.regularHours,
-          bonusHours: breakdown.bonusHours,
-          totalWorkHours: breakdown.netHours,
-          hourlyRate: rate,
-          bonusHourlyRate: staffBonusConfig.enabled ? staffBonusConfig.bonusHourlyRate : undefined,
-          earnedAmount: earned,
-          cashAdvance: advance,
-          balance: bal,
-        };
-      })
-    );
+    const nextShifts = staffShifts.map((shift) => {
+      if (shift.id !== id) return shift;
+      const merged = { ...shift, ...updates };
+      const rate = merged.hourlyRate || defaultStaffHourlyRate;
+      const breakdown = calculateShiftBreakdown(
+        merged.checkInTime,
+        merged.checkOutTime,
+        merged.breakHours,
+        rate,
+        staffBonusConfig
+      );
+      const earned = breakdown.totalEarned;
+      const advance = Math.round(Number(merged.cashAdvance) || 0);
+      const bal = earned - advance;
+      return {
+        ...merged,
+        regularHours: breakdown.regularHours,
+        bonusHours: breakdown.bonusHours,
+        totalWorkHours: breakdown.netHours,
+        hourlyRate: rate,
+        bonusHourlyRate: staffBonusConfig.enabled ? staffBonusConfig.bonusHourlyRate : undefined,
+        earnedAmount: earned,
+        cashAdvance: advance,
+        balance: bal,
+        debtAmount: Math.max(0, advance - earned),
+      };
+    });
+    setStaffShifts(nextShifts);
+    syncMemberDebtLocal(nextShifts);
     if (isAuthenticated && /^\d+$/.test(id)) {
-      staffApi.updateShift(id, updates).catch(() => {});
+      staffApi
+        .updateShift(id, updates)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: queryKeys.staffMembers });
+        })
+        .catch(() => {});
     }
     addLog(`Xodim smenasi yangilandi (ID: ${id})`);
     soundManager.playSuccess();
   };
 
   const deleteStaffShift = (id: string) => {
-    setStaffShifts((prev) => prev.filter((s) => s.id !== id));
+    const nextShifts = staffShifts.filter((s) => s.id !== id);
+    setStaffShifts(nextShifts);
+    syncMemberDebtLocal(nextShifts);
     if (isAuthenticated && /^\d+$/.test(id)) {
-      staffApi.deleteShift(id).catch(() => {});
+      staffApi
+        .deleteShift(id)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: queryKeys.staffMembers });
+        })
+        .catch(() => {});
     }
     addLog(`Xodim smenasi o'chirildi (ID: ${id})`);
     soundManager.playSuccess();
