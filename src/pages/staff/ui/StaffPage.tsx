@@ -33,6 +33,8 @@ import {
   TrendingUp,
   ShieldCheck,
   Moon,
+  X,
+  Loader2,
 } from 'lucide-react';
 
 export default function StaffPage() {
@@ -71,6 +73,25 @@ export default function StaffPage() {
 
   const [isAddStaffOpen, setIsAddStaffOpen] = useState<boolean>(false);
   const [staffToEdit, setStaffToEdit] = useState<StaffMember | null>(null);
+  const [staffToDelete, setStaffToDelete] = useState<StaffMember | null>(null);
+  const [isDeletingStaff, setIsDeletingStaff] = useState<boolean>(false);
+  const [deleteStaffError, setDeleteStaffError] = useState<string | null>(null);
+
+  const handleConfirmDeleteStaff = async () => {
+    if (!staffToDelete) return;
+    setIsDeletingStaff(true);
+    setDeleteStaffError(null);
+    try {
+      await deleteStaffMember(staffToDelete.id);
+      if (selectedEmployeeFilter === staffToDelete.id) setSelectedEmployeeFilter('all');
+      if (shiftEmployeeFilter === staffToDelete.id) setShiftEmployeeFilter('all');
+      setStaffToDelete(null);
+    } catch (err) {
+      setDeleteStaffError(err instanceof Error ? err.message : "Xodimni o'chirishda xatolik");
+    } finally {
+      setIsDeletingStaff(false);
+    }
+  };
 
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
   const [printMemberId, setPrintMemberId] = useState<string>('all');
@@ -137,13 +158,13 @@ export default function StaffPage() {
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2 flex-wrap">
-          <button
+          {/* <button
             onClick={() => handleOpenPrint('all')}
             className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl shadow-sm transition-all flex items-center gap-1.5"
           >
             <Printer className="w-4 h-4 text-sky-500" />
             Vedomostni Chop Etish
-          </button>
+          </button> */}
 
           <button
             onClick={() => {
@@ -153,7 +174,7 @@ export default function StaffPage() {
             className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl shadow-sm transition-all flex items-center gap-1.5"
           >
             <Users className="w-4 h-4 text-purple-500" />
-            + Yangi Xodim
+            Yangi Xodim
           </button>
 
           <button
@@ -161,7 +182,7 @@ export default function StaffPage() {
             className="px-4 py-2 text-xs font-bold text-white bg-sky-500 hover:bg-sky-600 active:scale-95 rounded-xl shadow-lg shadow-sky-500/20 transition-all flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
-            + Smena Kiritish
+            Smena Kiritish
           </button>
         </div>
       </div>
@@ -304,14 +325,14 @@ export default function StaffPage() {
                   <option value="all">Barcha xodimlar</option>
                   {staffMembers.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name} ({m.role})
+                      {m.name}
                     </option>
                   ))}
                 </select>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            {/* <div className="flex items-center gap-2">
               <button
                 onClick={() => handleOpenPrint(selectedEmployeeFilter)}
                 className="px-4 py-2 bg-sky-500 hover:bg-sky-600 active:scale-95 text-white text-xs font-bold rounded-xl shadow-md flex items-center gap-1.5 transition-all"
@@ -319,7 +340,7 @@ export default function StaffPage() {
                 <Printer className="w-4 h-4" />
                 Vedomostni Ko'rish / Chop Etish
               </button>
-            </div>
+            </div> */}
           </div>
 
           {/* Vedomost Cards by Employee */}
@@ -340,18 +361,16 @@ export default function StaffPage() {
                   className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between hover:border-sky-500/50 transition-all"
                 >
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400">
-                        {member.role}
-                      </span>
-                      <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
-                        {formatSum(member.hourlyRate)} so'm/h
-                      </span>
+                    <div className="flex items-start justify-between gap-2 mb-0.5">
+                      <h3 className="font-bold text-base text-slate-900 dark:text-white">
+                        {member.name}
+                      </h3>
+                      {userRole === 'super_admin' && (
+                        <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {formatSum(member.hourlyRate)} so'm/h
+                        </span>
+                      )}
                     </div>
-
-                    <h3 className="font-bold text-base text-slate-900 dark:text-white mb-0.5">
-                      {member.name}
-                    </h3>
                     <p className="text-xs text-slate-400 mb-4">{member.phone}</p>
 
                     <div className="space-y-2 py-2 border-t border-b border-slate-100 dark:border-slate-800 text-xs">
@@ -397,22 +416,34 @@ export default function StaffPage() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <button
+                      {/* <button
                         onClick={() => handleOpenPrint(member.id)}
                         className="flex-1 py-1.5 px-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Printer className="w-3.5 h-3.5 text-sky-500" />
                         Chop Etish
-                      </button>
+                      </button> */}
                       <button
                         onClick={() => {
                           setShiftEmployeeFilter(member.id);
                           setActiveTab('shifts');
                         }}
-                        className="p-1.5 bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 hover:bg-sky-100 rounded-xl"
+                        className="flex-1 py-1.5 px-3 bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-950/70 text-xs font-semibold rounded-xl flex items-center justify-center gap-1 transition-colors"
                         title="Kunbay smenalarini ko'rish"
                       >
+                        <span>Smenalar</span>
                         <ChevronRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStaffToDelete(member);
+                          setDeleteStaffError(null);
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors"
+                        title="Xodimni o'chirish"
+                      >
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -438,14 +469,13 @@ export default function StaffPage() {
                 <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
                   <tr>
                     <th className="py-3 px-4">Xodim</th>
-                    <th className="py-3 px-4">Lavozimi</th>
-                    <th className="py-3 px-4 text-right">Stavka</th>
+                    {userRole === 'super_admin' && <th className="py-3 px-4 text-right">Stavka</th>}
                     <th className="py-3 px-4 text-center">Ishlagan kunlar</th>
                     <th className="py-3 px-4 text-right">Sof ish soati</th>
                     <th className="py-3 px-4 text-right">Hisoblangan haq</th>
                     <th className="py-3 px-4 text-right">Olingan pul (avans)</th>
                     <th className="py-3 px-4 text-right">To'lanadigan qoldiq</th>
-                    <th className="py-3 px-4 text-center">Amallar</th>
+                    {/* <th className="py-3 px-4 text-center">Amallar</th> */}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -467,12 +497,11 @@ export default function StaffPage() {
                           </div>
                           <div className="text-[10px] text-slate-400">{member.phone}</div>
                         </td>
-                        <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
-                          {member.role}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono font-medium text-slate-700 dark:text-slate-300">
-                          {formatSum(member.hourlyRate)} so'm
-                        </td>
+                        {userRole === 'super_admin' && (
+                          <td className="py-3 px-4 text-right font-mono font-medium text-slate-700 dark:text-slate-300">
+                            {formatSum(member.hourlyRate)} so'm
+                          </td>
+                        )}
                         <td className="py-3 px-4 text-center">
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300 text-[11px]">
                             {mShifts.length} kun
@@ -498,7 +527,7 @@ export default function StaffPage() {
                             {formatSum(mBalance)} so'm
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-center">
+                        {/* <td className="py-3 px-4 text-center">
                           <button
                             onClick={() => handleOpenPrint(member.id)}
                             className="p-1.5 text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
@@ -506,7 +535,7 @@ export default function StaffPage() {
                           >
                             <Printer className="w-4 h-4" />
                           </button>
-                        </td>
+                        </td> */}
                       </tr>
                     );
                   })}
@@ -599,7 +628,7 @@ export default function StaffPage() {
                 className="px-4 py-2 bg-sky-500 hover:bg-sky-600 active:scale-95 text-white text-xs font-bold rounded-xl shadow-md flex items-center gap-1.5 transition-all w-full sm:w-auto justify-center"
               >
                 <Plus className="w-4 h-4" />
-                + Yangi Smena Kiritish
+                Yangi Smena Kiritish
               </button>
             </div>
           </div>
@@ -624,7 +653,7 @@ export default function StaffPage() {
                     <th className="py-3 px-4">Kelish / Ketish (24h)</th>
                     <th className="py-3 px-4">Ishdan tashqari holat</th>
                     <th className="py-3 px-4 text-right">Sof ish soati</th>
-                    <th className="py-3 px-4 text-right">Stavka</th>
+                    {userRole === 'super_admin' && <th className="py-3 px-4 text-right">Stavka</th>}
                     <th className="py-3 px-4 text-right">Kunlik haq</th>
                     <th className="py-3 px-4 text-right">Olingan pul (avans)</th>
                     <th className="py-3 px-4 text-right">Qoldiq</th>
@@ -695,9 +724,11 @@ export default function StaffPage() {
                           <span className="text-[10px] text-slate-400 ml-1">soat</span>
                         </td>
 
-                        <td className="py-3 px-4 text-right font-mono text-slate-600 dark:text-slate-300">
-                          {formatSum(shift.hourlyRate)}
-                        </td>
+                        {userRole === 'super_admin' && (
+                          <td className="py-3 px-4 text-right font-mono text-slate-600 dark:text-slate-300">
+                            {formatSum(shift.hourlyRate)}
+                          </td>
+                        )}
 
                         <td className="py-3 px-4 text-right font-bold text-slate-800 dark:text-slate-100">
                           {formatSum(shift.earnedAmount)} so'm
@@ -879,18 +910,17 @@ export default function StaffPage() {
                   <h3 className="font-bold text-base text-slate-900 dark:text-white mb-0.5">
                     {member.name}
                   </h3>
-                  <p className="text-xs text-sky-600 dark:text-sky-400 font-semibold mb-2">
-                    {member.role}
-                  </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">{member.phone}</p>
 
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs space-y-1.5 mb-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500 dark:text-slate-400">Soatlik stavkasi:</span>
-                      <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">
-                        {formatSum(member.hourlyRate)} so'm/h
-                      </span>
-                    </div>
+                    {userRole === 'super_admin' && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 dark:text-slate-400">Soatlik stavkasi:</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">
+                          {formatSum(member.hourlyRate)} so'm/h
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between">
                       <span className="text-slate-500 dark:text-slate-400">Ishga kirgan:</span>
                       <span className="font-medium text-slate-600 dark:text-slate-300">
@@ -916,16 +946,12 @@ export default function StaffPage() {
                     Tahrirlash
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
-                      if (
-                        window.confirm(
-                          `Rostdan ham «${member.name}» xodimini tizimdan o'chirmoqchimisiz?`
-                        )
-                      ) {
-                        deleteStaffMember(member.id);
-                      }
+                      setStaffToDelete(member);
+                      setDeleteStaffError(null);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
+                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-xl transition-colors"
                     title="Xodimni o'chirish"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -971,6 +997,90 @@ export default function StaffPage() {
         staffShifts={staffShifts}
         selectedEmployeeId={printMemberId}
       />
+
+      {/* Delete Staff Confirmation Modal */}
+      {staffToDelete && (() => {
+        const linkedShiftsCount = staffShifts.filter((s) => s.employeeId === staffToDelete.id).length;
+        return (
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+            onClick={() => !isDeletingStaff && setStaffToDelete(null)}
+          >
+            <div
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-2.5">
+                  <span className="p-2 rounded-xl bg-rose-500/10 text-rose-500">
+                    <Trash2 className="w-5 h-5" />
+                  </span>
+                  <h2 className="font-bold text-base text-slate-900 dark:text-white">
+                    Xodimni o'chirish
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  disabled={isDeletingStaff}
+                  onClick={() => setStaffToDelete(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 disabled:opacity-50"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 text-xs">
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <strong className="text-slate-900 dark:text-white">{staffToDelete.name}</strong>
+                  {staffToDelete.phone ? (
+                    <> (<span className="font-mono">{staffToDelete.phone}</span>)</>
+                  ) : null}{' '}
+                  ni xodimlar ro'yxatidan o'chirishni xohlaysizmi?
+                </p>
+
+                {linkedShiftsCount > 0 && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-semibold flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                    <span>
+                      Ushbu xodimga tegishli {linkedShiftsCount} ta smena yozuvi ham o'chiriladi.
+                    </span>
+                  </div>
+                )}
+
+                {deleteStaffError && (
+                  <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-semibold">
+                    {deleteStaffError}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={isDeletingStaff}
+                    onClick={() => setStaffToDelete(null)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
+                  >
+                    Bekor qilish
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeletingStaff}
+                    onClick={handleConfirmDeleteStaff}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-sm transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                  >
+                    {isDeletingStaff ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isDeletingStaff ? "O'chirilmoqda..." : "O'chirish"}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

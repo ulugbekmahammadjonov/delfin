@@ -1784,12 +1784,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     soundManager.playSuccess();
   };
 
-  const deleteStaffMember = (id: string) => {
-    setStaffMembers((prev) => prev.filter((m) => m.id !== id));
+  const deleteStaffMember = async (id: string) => {
+    const target = staffMembers.find((m) => m.id === id);
     if (isAuthenticated && /^\d+$/.test(id)) {
-      staffApi.deleteMember(id).catch(() => {});
+      await staffApi.deleteMember(id);
     }
-    addLog(`Xodim o'chirildi (ID: ${id})`);
+    setStaffMembers((prev) => prev.filter((m) => m.id !== id));
+    setStaffShifts((prev) => prev.filter((s) => s.employeeId !== id));
+    addLog(`Xodim o'chirildi: ${target?.name || id}`);
     soundManager.playSuccess();
   };
 

@@ -99,7 +99,7 @@ export default function CashierView() {
             className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 shadow-sm flex items-center gap-1.5 transition-all"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Xarajat kiritish</span>
+            <span>Xarajat kiritish</span>
           </button>
           <button
             onClick={() => setIsShiftModalOpen(true)}

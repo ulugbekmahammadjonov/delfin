@@ -242,7 +242,7 @@ export interface AppContextType {
   setStaffBonusConfig: (config: StaffBonusConfig) => void;
   addStaffMember: (member: Omit<StaffMember, 'id'>) => StaffMember;
   updateStaffMember: (id: string, updates: Partial<StaffMember>) => void;
-  deleteStaffMember: (id: string) => void;
+  deleteStaffMember: (id: string) => Promise<void>;
   addStaffShift: (
     shiftData: Omit<StaffShiftRecord, 'id' | 'totalWorkHours' | 'earnedAmount' | 'balance' | 'createdAt'>,
     syncToCashier?: boolean
