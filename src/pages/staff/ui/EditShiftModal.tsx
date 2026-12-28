@@ -105,7 +105,8 @@ export default function EditShiftModal({ shift, isOpen, onClose }: EditShiftModa
   const netHours = breakdown.netHours;
   const earnedAmount = breakdown.totalEarned;
   const advanceAmount = Math.max(0, parseInt(cashAdvance.replace(/\s/g, ''), 10) || 0);
-  const remainingBalance = earnedAmount - advanceAmount;
+  const payableBalance = Math.max(0, earnedAmount - advanceAmount);
+  const shiftDebt = Math.max(0, advanceAmount - earnedAmount);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -325,27 +326,43 @@ export default function EditShiftModal({ shift, isOpen, onClose }: EditShiftModa
                 </span>
               </div>
             )}
-            <div className={`grid grid-cols-2 ${userRole === 'super_admin' ? 'sm:grid-cols-4' : 'sm:grid-cols-2'} gap-3 text-xs`}>
-              <div>
-                <span className="text-slate-500 dark:text-slate-400 block text-[10px]">Sof ish soati:</span>
-                <span className="font-bold text-sky-600 dark:text-sky-400 text-sm">{netHours} soat</span>
-              </div>
-              {userRole === 'super_admin' && (
+            <div className="space-y-2.5">
+              <div className={`grid grid-cols-2 ${userRole === 'super_admin' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 text-xs`}>
                 <div>
-                  <span className="text-slate-500 dark:text-slate-400 block text-[10px]">Hisoblangan haq:</span>
-                  <span className="font-bold text-indigo-600 dark:text-indigo-400 text-sm">{formatSum(earnedAmount)} so'm</span>
+                  <span className="text-slate-500 dark:text-slate-400 block text-[10px]">Sof ish soati:</span>
+                  <span className="font-bold text-sky-600 dark:text-sky-400 text-sm">{netHours} soat</span>
                 </div>
-              )}
-              <div>
-                <span className="text-slate-500 dark:text-slate-400 block text-[10px]">Olingan avans:</span>
-                <span className="font-bold text-amber-600 dark:text-amber-400 text-sm">{formatSum(advanceAmount)} so'm</span>
+                {userRole === 'super_admin' && (
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block text-[10px]">Hisoblangan haq:</span>
+                    <span className="font-bold text-indigo-600 dark:text-indigo-400 text-sm">{formatSum(earnedAmount)} so'm</span>
+                  </div>
+                )}
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400 block text-[10px]">Olingan avans:</span>
+                  <span className="font-bold text-amber-600 dark:text-amber-400 text-sm">{formatSum(advanceAmount)} so'm</span>
+                </div>
               </div>
               {userRole === 'super_admin' && (
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 block text-[10px]">Qoldiq to'lov:</span>
-                  <span className={`font-bold text-sm ${remainingBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                    {formatSum(remainingBalance)} so'm
-                  </span>
+                <div className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-200 dark:border-slate-700">
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block text-[10px]">Qoldiq to'lov:</span>
+                    <span className="font-bold text-sm text-emerald-600 dark:text-emerald-400">
+                      {formatSum(payableBalance)} so'm
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block text-[10px]">Qarz:</span>
+                    <span
+                      className={`font-bold text-sm ${
+                        shiftDebt > 0
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      {formatSum(shiftDebt)} so'm
+                    </span>
+                  </div>
                 </div>
               )}
             </div>

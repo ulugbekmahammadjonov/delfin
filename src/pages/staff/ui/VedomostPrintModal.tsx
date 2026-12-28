@@ -56,7 +56,8 @@ export default function VedomostPrintModal({
     const totalBreakHours = shifts.reduce((acc, s) => acc + (s.breakHours || 0), 0);
     const totalEarned = shifts.reduce((acc, s) => acc + (s.earnedAmount || 0), 0);
     const totalAdvances = shifts.reduce((acc, s) => acc + (s.cashAdvance || 0), 0);
-    const finalBalance = totalEarned - totalAdvances;
+    const finalBalance = Math.max(0, totalEarned - totalAdvances);
+    const totalDebt = Math.max(0, totalAdvances - totalEarned);
 
     return {
       member,
@@ -67,6 +68,7 @@ export default function VedomostPrintModal({
       totalEarned,
       totalAdvances,
       finalBalance,
+      totalDebt,
     };
   });
 
@@ -74,6 +76,7 @@ export default function VedomostPrintModal({
   const grandTotalEarned = memberSummaries.reduce((acc, s) => acc + s.totalEarned, 0);
   const grandTotalAdvances = memberSummaries.reduce((acc, s) => acc + s.totalAdvances, 0);
   const grandTotalBalance = memberSummaries.reduce((acc, s) => acc + s.finalBalance, 0);
+  const grandTotalDebt = memberSummaries.reduce((acc, s) => acc + s.totalDebt, 0);
 
   const handlePrint = () => {
     window.print();
@@ -165,13 +168,14 @@ export default function VedomostPrintModal({
                         <th className="py-2 px-3 border-r border-slate-300 text-right">Sof soat</th>
                         <th className="py-2 px-3 border-r border-slate-300 text-right">Kunlik haq</th>
                         <th className="py-2 px-3 border-r border-slate-300 text-right">Olingan pul</th>
+                        <th className="py-2 px-3 border-r border-slate-300 text-right">Qarz</th>
                         <th className="py-2 px-3 text-right">Qoldiq</th>
                       </tr>
                     </thead>
                     <tbody>
                       {singleSummary.shifts.length === 0 ? (
                         <tr>
-                          <td colSpan={9} className="py-6 text-center text-slate-400">
+                          <td colSpan={10} className="py-6 text-center text-slate-400">
                             Ushbu oy uchun hali hech qanday smena kiritilmagan.
                           </td>
                         </tr>
@@ -201,8 +205,11 @@ export default function VedomostPrintModal({
                             <td className="py-2 px-3 border-r border-slate-200 text-right text-amber-700 font-semibold">
                               {formatSum(s.cashAdvance)}
                             </td>
+                            <td className="py-2 px-3 border-r border-slate-200 text-right text-rose-700 font-semibold">
+                              {formatSum(s.debtAmount ?? Math.max(0, (s.cashAdvance || 0) - (s.earnedAmount || 0)))}
+                            </td>
                             <td className="py-2 px-3 text-right font-bold text-slate-900">
-                              {formatSum(s.balance)}
+                              {formatSum(Math.max(0, (s.earnedAmount || 0) - (s.cashAdvance || 0)))}
                             </td>
                           </tr>
                         ))
@@ -221,6 +228,9 @@ export default function VedomostPrintModal({
                         </td>
                         <td className="py-2 px-3 border-r border-slate-300 text-right text-amber-800">
                           {formatSum(singleSummary.totalAdvances)} so'm
+                        </td>
+                        <td className="py-2 px-3 border-r border-slate-300 text-right text-rose-800">
+                          {formatSum(singleSummary.totalDebt)} so'm
                         </td>
                         <td className="py-2 px-3 text-right text-emerald-800 font-black">
                           {formatSum(singleSummary.finalBalance)} so'm
@@ -248,6 +258,7 @@ export default function VedomostPrintModal({
                       <th className="py-2 px-3 border-r border-slate-300 text-right">Sof soat</th>
                       <th className="py-2 px-3 border-r border-slate-300 text-right">Hisoblangan haq</th>
                       <th className="py-2 px-3 border-r border-slate-300 text-right">Olingan pullar</th>
+                      <th className="py-2 px-3 border-r border-slate-300 text-right">Qarz</th>
                       <th className="py-2 px-3 border-r border-slate-300 text-right">Qo'lga tegishi kerak</th>
                       <th className="py-2 px-3 text-center w-28">Imzo</th>
                     </tr>
@@ -275,6 +286,9 @@ export default function VedomostPrintModal({
                         <td className="py-2.5 px-3 border-r border-slate-200 text-right text-amber-800 font-semibold">
                           {formatSum(item.totalAdvances)}
                         </td>
+                        <td className="py-2.5 px-3 border-r border-slate-200 text-right text-rose-700 font-semibold">
+                          {formatSum(item.totalDebt)}
+                        </td>
                         <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900">
                           {formatSum(item.finalBalance)}
                         </td>
@@ -298,6 +312,9 @@ export default function VedomostPrintModal({
                       <td className="py-2.5 px-3 border-r border-slate-300 text-right text-amber-800">
                         {formatSum(grandTotalAdvances)} so'm
                       </td>
+                      <td className="py-2.5 px-3 border-r border-slate-300 text-right text-rose-800">
+                        {formatSum(grandTotalDebt)} so'm
+                      </td>
                       <td className="py-2.5 px-3 border-r border-slate-300 text-right text-emerald-800">
                         {formatSum(grandTotalBalance)} so'm
                       </td>
@@ -310,7 +327,7 @@ export default function VedomostPrintModal({
           )}
 
           {/* KPI Summary Banner */}
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl grid grid-cols-2 sm:grid-cols-5 gap-4 text-xs">
             <div>
               <span className="text-slate-500 block text-[10px]">Jami ish soatlari:</span>
               <span className="font-black text-base text-sky-700">
@@ -327,6 +344,12 @@ export default function VedomostPrintModal({
               <span className="text-slate-500 block text-[10px]">Jami olingan avanslar:</span>
               <span className="font-black text-base text-amber-700">
                 {formatSum(grandTotalAdvances)} so'm
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500 block text-[10px]">Jami qarz:</span>
+              <span className="font-black text-base text-rose-700">
+                {formatSum(grandTotalDebt)} so'm
               </span>
             </div>
             <div>

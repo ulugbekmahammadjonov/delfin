@@ -219,7 +219,7 @@ export const staffApi = {
     return apiRequest<any[]>('/staff/shifts/', { method: 'GET' });
   },
   createShift(
-    data: Omit<StaffShiftRecord, 'id' | 'totalWorkHours' | 'earnedAmount' | 'balance' | 'createdAt'>,
+    data: Omit<StaffShiftRecord, 'id' | 'totalWorkHours' | 'earnedAmount' | 'balance' | 'debtAmount' | 'createdAt'>,
     syncToCashier: boolean = true
   ): Promise<ApiEnvelope<any>> {
     return apiRequest<any>('/staff/shifts/create/', {
@@ -266,6 +266,7 @@ export function mapBackendStaffMember(m: any): StaffMember {
     role: m.role || '',
     phone: m.phone || '',
     hourlyRate: Number(m.hourly_rate) || 20000,
+    debtAmount: Number(m.debt_amount) || 0,
     status: m.status === 'inactive' ? 'inactive' : 'active',
     hireDate: m.hire_date || '',
     notes: m.notes || '',
@@ -290,6 +291,7 @@ export function mapBackendStaffShift(s: any): StaffShiftRecord {
     earnedAmount: Number(s.earned_amount) || 0,
     cashAdvance: Number(s.cash_advance) || 0,
     balance: Number(s.balance) || 0,
+    debtAmount: Number(s.debt_amount) || 0,
     notes: s.notes || '',
     recordedBy: s.recorded_by || '',
     createdAt: s.created_at || '',

@@ -7,7 +7,8 @@ class StaffMemberSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StaffMember
-        fields = ('id', 'name', 'role', 'phone', 'hourly_rate', 'status', 'hire_date', 'notes')
+        fields = ('id', 'name', 'role', 'phone', 'hourly_rate', 'debt_amount', 'status', 'hire_date', 'notes')
+        read_only_fields = ('id', 'debt_amount')
 
 
 class StaffShiftSerializer(serializers.ModelSerializer):
@@ -30,6 +31,7 @@ class StaffShiftSerializer(serializers.ModelSerializer):
             'earned_amount',
             'cash_advance',
             'balance',
+            'debt_amount',
             'notes',
             'recorded_by',
             'created_at',
@@ -43,5 +45,6 @@ class StaffShiftSerializer(serializers.ModelSerializer):
             'bonus_hourly_rate',
             'earned_amount',
             'balance',
+            'debt_amount',
             'created_at',
         )

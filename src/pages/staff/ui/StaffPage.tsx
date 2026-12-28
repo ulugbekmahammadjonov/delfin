@@ -100,11 +100,21 @@ export default function StaffPage() {
   const todayEarned = todayShifts.reduce((acc, s) => acc + (s.earnedAmount || 0), 0);
   const todayAdvances = todayShifts.reduce((acc, s) => acc + (s.cashAdvance || 0), 0);
 
-  // Monthly stats
+  // Monthly stats (sum per employee so positive payable balances and negative debts stay separate)
   const monthlyHours = monthlyShifts.reduce((acc, s) => acc + (s.totalWorkHours || 0), 0);
   const monthlyEarned = monthlyShifts.reduce((acc, s) => acc + (s.earnedAmount || 0), 0);
   const monthlyAdvances = monthlyShifts.reduce((acc, s) => acc + (s.cashAdvance || 0), 0);
-  const monthlyBalance = monthlyEarned - monthlyAdvances;
+  const monthlyMemberTotals = staffMembers.map((member) => {
+    const mShifts = monthlyShifts.filter((s) => s.employeeId === member.id);
+    const earned = mShifts.reduce((acc, s) => acc + (s.earnedAmount || 0), 0);
+    const advance = mShifts.reduce((acc, s) => acc + (s.cashAdvance || 0), 0);
+    return {
+      payable: Math.max(0, earned - advance),
+      debt: Math.max(0, advance - earned),
+    };
+  });
+  const monthlyPayable = monthlyMemberTotals.reduce((acc, t) => acc + t.payable, 0);
+  const monthlyDebt = monthlyMemberTotals.reduce((acc, t) => acc + t.debt, 0);
 
   // Save standard rate
   const handleSaveStandardRate = (e: React.FormEvent) => {
@@ -168,7 +178,7 @@ export default function StaffPage() {
       </div>
 
       {/* KPI Cards Overview */}
-      <div className={`grid grid-cols-2 ${userRole === 'super_admin' ? 'lg:grid-cols-5' : 'lg:grid-cols-3'} gap-3`}>
+      <div className={`grid grid-cols-2 ${userRole === 'super_admin' ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-3'} gap-3`}>
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-1">
             <span>Faol Xodimlar</span>
@@ -224,17 +234,45 @@ export default function StaffPage() {
         </div>
 
         {userRole === 'super_admin' && (
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm col-span-2 lg:col-span-1">
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-1">
-              <span>To'lanadigan Qoldiq</span>
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+          <>
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-1">
+                <span>To'lanadigan Qoldiq</span>
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+              </div>
+              <div className="text-xl font-black text-emerald-600 dark:text-emerald-400">
+                {formatSum(monthlyPayable)}{' '}
+                <span className="text-xs font-semibold text-slate-400">so'm</span>
+              </div>
+              <span className="text-[10px] text-slate-400 mt-1 block">Oy oxirida qo'lga tegadigan</span>
             </div>
-            <div className={`text-xl font-black ${monthlyBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-              {formatSum(monthlyBalance)}{' '}
-              <span className="text-xs font-semibold text-slate-400">so'm</span>
+
+            <div
+              className={`p-4 rounded-2xl border shadow-sm ${
+                monthlyDebt > 0
+                  ? 'bg-rose-500/10 border-rose-500/30'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-1">
+                <span>Qarz (Avans)</span>
+                <AlertTriangle className={`w-4 h-4 ${monthlyDebt > 0 ? 'text-rose-500' : 'text-slate-400'}`} />
+              </div>
+              <div
+                className={`text-xl font-black ${
+                  monthlyDebt > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                {formatSum(monthlyDebt)}{' '}
+                <span className="text-xs font-semibold text-slate-400">so'm</span>
+              </div>
+              <span className="text-[10px] text-slate-400 mt-1 block">
+                {monthlyDebt > 0 ? "Ish haqqidan ko'p olingan" : "Qarz yo'q"}
+              </span>
             </div>
-            <span className="text-[10px] text-slate-400 mt-1 block">Oy oxirida qo'lga tegadigan</span>
-          </div>
+          </>
         )}
       </div>
 
@@ -326,7 +364,8 @@ export default function StaffPage() {
               const mHours = mShifts.reduce((acc, s) => acc + (s.totalWorkHours || 0), 0);
               const mEarned = mShifts.reduce((acc, s) => acc + (s.earnedAmount || 0), 0);
               const mAdvances = mShifts.reduce((acc, s) => acc + (s.cashAdvance || 0), 0);
-              const mBalance = mEarned - mAdvances;
+              const mPayable = Math.max(0, mEarned - mAdvances);
+              const mDebt = Math.max(0, mAdvances - mEarned);
 
               return (
                 <div
@@ -368,11 +407,25 @@ export default function StaffPage() {
                         </div>
                       )}
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-500 dark:text-slate-400">Kassadan olingan (avans):</span>
+                        <span className="text-slate-500 dark:text-slate-400">Olingan avans:</span>
                         <span className="font-bold text-amber-600 dark:text-amber-400">
                           {formatSum(mAdvances)} so'm
                         </span>
                       </div>
+                      {userRole === 'super_admin' && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500 dark:text-slate-400">Qarz:</span>
+                          <span
+                            className={`font-bold ${
+                              mDebt > 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {formatSum(mDebt)} so'm
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -380,14 +433,16 @@ export default function StaffPage() {
                     {userRole === 'super_admin' && (
                       <div className="flex items-center justify-between mb-3">
                         <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                          Qo'lga tegishi kerak:
+                          Beriladigan pul:
                         </span>
                         <span
                           className={`text-base font-black ${
-                            mBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                            mPayable > 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-400 dark:text-slate-500'
                           }`}
                         >
-                          {formatSum(mBalance)} so'm
+                          {formatSum(mPayable)} so'm
                         </span>
                       </div>
                     )}
@@ -452,7 +507,10 @@ export default function StaffPage() {
                     )}
                     <th className="py-3 px-4 text-right">Olingan pul (avans)</th>
                     {userRole === 'super_admin' && (
-                      <th className="py-3 px-4 text-right">To'lanadigan qoldiq</th>
+                      <>
+                        <th className="py-3 px-4 text-right">Qarz</th>
+                        <th className="py-3 px-4 text-right">To'lanadigan qoldiq</th>
+                      </>
                     )}
                     {/* <th className="py-3 px-4 text-center">Amallar</th> */}
                   </tr>
@@ -463,7 +521,8 @@ export default function StaffPage() {
                     const mHours = mShifts.reduce((acc, s) => acc + (s.totalWorkHours || 0), 0);
                     const mEarned = mShifts.reduce((acc, s) => acc + (s.earnedAmount || 0), 0);
                     const mAdvances = mShifts.reduce((acc, s) => acc + (s.cashAdvance || 0), 0);
-                    const mBalance = mEarned - mAdvances;
+                    const mPayable = Math.max(0, mEarned - mAdvances);
+                    const mDebt = Math.max(0, mAdvances - mEarned);
 
                     return (
                       <tr
@@ -498,17 +557,28 @@ export default function StaffPage() {
                           {formatSum(mAdvances)} so'm
                         </td>
                         {userRole === 'super_admin' && (
-                          <td className="py-3 px-4 text-right font-black">
-                            <span
-                              className={
-                                mBalance >= 0
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-rose-600 dark:text-rose-400'
-                              }
-                            >
-                              {formatSum(mBalance)} so'm
-                            </span>
-                          </td>
+                          <>
+                            <td className="py-3 px-4 text-right font-bold">
+                              {mDebt > 0 ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-mono">
+                                  {formatSum(mDebt)} so'm
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 font-mono">0 so'm</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-right font-black">
+                              <span
+                                className={
+                                  mPayable > 0
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-slate-400 dark:text-slate-500'
+                                }
+                              >
+                                {formatSum(mPayable)} so'm
+                              </span>
+                            </td>
+                          </>
                         )}
                         {/* <td className="py-3 px-4 text-center">
                           <button
@@ -543,9 +613,20 @@ export default function StaffPage() {
                       {formatSum(monthlyAdvances)} so'm
                     </td>
                     {userRole === 'super_admin' && (
-                      <td className="py-3 px-4 text-right text-emerald-600 dark:text-emerald-400 font-black">
-                        {formatSum(monthlyBalance)} so'm
-                      </td>
+                      <>
+                        <td
+                          className={`py-3 px-4 text-right font-black ${
+                            monthlyDebt > 0
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          {formatSum(monthlyDebt)} so'm
+                        </td>
+                        <td className="py-3 px-4 text-right text-emerald-600 dark:text-emerald-400 font-black">
+                          {formatSum(monthlyPayable)} so'm
+                        </td>
+                      </>
                     )}
                   </tr>
                 </tfoot>
@@ -675,6 +756,14 @@ export default function StaffPage() {
                         <span className="text-slate-500 dark:text-slate-400">Soatlik stavkasi:</span>
                         <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">
                           {formatSum(member.hourlyRate)} so'm/h
+                        </span>
+                      </div>
+                    )}
+                    {userRole === 'super_admin' && (member.debtAmount || 0) > 0 && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 dark:text-slate-400">Qarz:</span>
+                        <span className="font-bold text-rose-600 dark:text-rose-400 font-mono">
+                          {formatSum(member.debtAmount || 0)} so'm
                         </span>
                       </div>
                     )}

@@ -165,6 +165,7 @@ export interface StaffShiftRecord {
   earnedAmount: number; // hisoblangan ish haqi
   cashAdvance: number; // kassirdan olingan pul (avans), masalan 100000
   balance: number; // earnedAmount - cashAdvance
+  debtAmount?: number; // Math.max(0, cashAdvance - earnedAmount)
   notes?: string;
   recordedBy?: string;
   createdAt: string;
@@ -176,6 +177,7 @@ export interface StaffMember {
   role: string; // Lavozimi: masalan "Sauna operatori / Texnik", "Farrosh / Tozalovchi", "Massajchi / Bannik", "Oshpaz"
   phone: string;
   hourlyRate: number; // Standart: 20000 so'm/soat
+  debtAmount?: number; // Umumiy qarz: Math.max(0, jami avans - jami ish haqi)
   status: 'active' | 'inactive';
   hireDate: string;
   notes?: string;
@@ -244,7 +246,7 @@ export interface AppContextType {
   updateStaffMember: (id: string, updates: Partial<StaffMember>) => void;
   deleteStaffMember: (id: string) => Promise<void>;
   addStaffShift: (
-    shiftData: Omit<StaffShiftRecord, 'id' | 'totalWorkHours' | 'earnedAmount' | 'balance' | 'createdAt'>,
+    shiftData: Omit<StaffShiftRecord, 'id' | 'totalWorkHours' | 'earnedAmount' | 'balance' | 'debtAmount' | 'createdAt'>,
     syncToCashier?: boolean
   ) => StaffShiftRecord;
   updateStaffShift: (id: string, updates: Partial<StaffShiftRecord>) => void;
