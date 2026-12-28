@@ -182,7 +182,7 @@ export default function AddShiftModal({
               >
                 {staffMembers.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.role}) - {formatSum(m.hourlyRate)} so'm/soat
+                    {m.name}
                   </option>
                 ))}
               </select>

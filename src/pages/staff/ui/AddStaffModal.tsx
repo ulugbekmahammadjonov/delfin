@@ -6,7 +6,6 @@ import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
 import {
   X,
   User,
-  Briefcase,
   Phone,
   DollarSign,
   Calendar,
@@ -22,10 +21,10 @@ interface AddStaffModalProps {
 }
 
 export default function AddStaffModal({ isOpen, onClose, staffToEdit }: AddStaffModalProps) {
-  const { addStaffMember, updateStaffMember, defaultStaffHourlyRate } = useApp();
+  const { addStaffMember, updateStaffMember, defaultStaffHourlyRate, userRole } = useApp();
+  const isSuperAdmin = userRole === 'super_admin';
 
   const [name, setName] = useState<string>('');
-  const [role, setRole] = useState<string>('Sauna operatori / Texnik');
   const [phone, setPhone] = useState<string>('+998 ');
   const [hourlyRate, setHourlyRate] = useState<number>(20000);
   const [hireDate, setHireDate] = useState<string>('2026-10-01');
@@ -33,19 +32,9 @@ export default function AddStaffModal({ isOpen, onClose, staffToEdit }: AddStaff
   const [status, setStatus] = useState<'active' | 'inactive'>('active');
   const [error, setError] = useState<string>('');
 
-  const commonRoles = [
-    'Sauna operatori / Texnik',
-    'Farrosh / Tozalovchi',
-    'Massajchi / Bannik',
-    'Oshpaz / Choyxona',
-    'Administrator yordamchisi',
-    'Qorovul / Nazoratchi',
-  ];
-
   useEffect(() => {
     if (staffToEdit) {
       setName(staffToEdit.name);
-      setRole(staffToEdit.role);
       setPhone(staffToEdit.phone);
       setHourlyRate(staffToEdit.hourlyRate || defaultStaffHourlyRate || 20000);
       setHireDate(staffToEdit.hireDate || '2026-10-01');
@@ -53,7 +42,6 @@ export default function AddStaffModal({ isOpen, onClose, staffToEdit }: AddStaff
       setStatus(staffToEdit.status || 'active');
     } else {
       setName('');
-      setRole('Sauna operatori / Texnik');
       setPhone('+998 ');
       setHourlyRate(defaultStaffHourlyRate || 20000);
       setHireDate(new Date().toISOString().slice(0, 10));
@@ -75,9 +63,9 @@ export default function AddStaffModal({ isOpen, onClose, staffToEdit }: AddStaff
     if (staffToEdit) {
       updateStaffMember(staffToEdit.id, {
         name: name.trim(),
-        role: role.trim(),
+        role: staffToEdit.role || '',
         phone: phone.trim(),
-        hourlyRate: Number(hourlyRate) || 20000,
+        hourlyRate: isSuperAdmin ? (Number(hourlyRate) || 20000) : (staffToEdit.hourlyRate || defaultStaffHourlyRate || 20000),
         hireDate,
         notes: notes.trim(),
         status,
@@ -85,9 +73,9 @@ export default function AddStaffModal({ isOpen, onClose, staffToEdit }: AddStaff
     } else {
       addStaffMember({
         name: name.trim(),
-        role: role.trim(),
+        role: '',
         phone: phone.trim(),
-        hourlyRate: Number(hourlyRate) || 20000,
+        hourlyRate: isSuperAdmin ? (Number(hourlyRate) || 20000) : (defaultStaffHourlyRate || 20000),
         hireDate,
         notes: notes.trim(),
         status,
@@ -110,7 +98,7 @@ export default function AddStaffModal({ isOpen, onClose, staffToEdit }: AddStaff
                 {staffToEdit ? "Xodim Ma'lumotlarini Tahrirlash" : "Yangi Xodim Qo'shish"}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Ism, lavozim, soatbay stavka va aloqa ma'lumotlari
+                {isSuperAdmin ? "Ism, soatbay stavka va aloqa ma'lumotlari" : "Ism va aloqa ma'lumotlari"}
               </p>
             </div>
           </div>
@@ -144,61 +132,41 @@ export default function AddStaffModal({ isOpen, onClose, staffToEdit }: AddStaff
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                <span className="flex items-center gap-1.5">
-                  <Briefcase className="w-3.5 h-3.5 text-purple-500" />
-                  Lavozimi
-                </span>
-              </label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
-              >
-                {commonRoles.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                <span className="flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-purple-500" />
-                  Telefon raqami
-                </span>
-              </label>
-              <input
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+998 90 123 45 67"
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              <span className="flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5 text-purple-500" />
+                Telefon raqami
+              </span>
+            </label>
+            <input
+              type="text"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+998 90 123 45 67"
+              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+            />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                <span className="flex items-center gap-1.5">
-                  <DollarSign className="w-3.5 h-3.5 text-emerald-500" />
-                  Soatlik stavkasi (so'm)
+          <div className={`grid grid-cols-1 ${isSuperAdmin ? 'sm:grid-cols-2' : ''} gap-4`}>
+            {isSuperAdmin && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  <span className="flex items-center gap-1.5">
+                    <DollarSign className="w-3.5 h-3.5 text-emerald-500" />
+                    Soatlik stavkasi (so'm)
+                  </span>
+                </label>
+                <FormattedNumberInput
+                  value={hourlyRate}
+                  onValueChange={(num) => setHourlyRate(num)}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <span className="text-[10px] text-slate-400 mt-0.5 block">
+                  Standart: {formatSum(defaultStaffHourlyRate)} so'm/soat
                 </span>
-              </label>
-              <FormattedNumberInput
-                value={hourlyRate}
-                onValueChange={(num) => setHourlyRate(num)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-              <span className="text-[10px] text-slate-400 mt-0.5 block">
-                Standart: {formatSum(defaultStaffHourlyRate)} so'm/soat
-              </span>
-            </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">

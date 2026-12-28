@@ -3,6 +3,8 @@ from .models import StaffMember, StaffShift
 
 
 class StaffMemberSerializer(serializers.ModelSerializer):
+    role = serializers.CharField(max_length=150, required=False, allow_blank=True, default='')
+
     class Meta:
         model = StaffMember
         fields = ('id', 'name', 'role', 'phone', 'hourly_rate', 'status', 'hire_date', 'notes')

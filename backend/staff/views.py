@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.views import APIView
@@ -102,8 +103,14 @@ class StaffMemberUpdateView(APIView):
 class StaffMemberDeleteView(APIView):
     def delete(self, request, pk):
         member = get_object_or_404(StaffMember, pk=pk)
-        member.delete()
-        return api_success(data={})
+        member_id = member.id
+        member_name = member.name
+        with transaction.atomic():
+            member.delete()
+        return api_success(
+            data={'id': member_id, 'name': member_name},
+            message="Xodim o'chirildi.",
+        )
 
 
 class StaffShiftListView(APIView):

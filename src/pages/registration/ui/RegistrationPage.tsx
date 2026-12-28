@@ -1187,7 +1187,7 @@ export default function RegistrationView() {
                               </button>
                             )}
 
-                            <button
+                            {/* <button
                               type="button"
                               disabled={isRowBusy}
                               onClick={() => setActiveReceiptSession(session)}
@@ -1195,7 +1195,7 @@ export default function RegistrationView() {
                               title={"Chek chiqarish"}
                             >
                               <Printer className="w-3.5 h-3.5" />
-                            </button>
+                            </button> */}
                           </div>
                         );
                       })()}

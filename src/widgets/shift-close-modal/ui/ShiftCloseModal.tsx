@@ -79,13 +79,13 @@ export default function ShiftCloseModal() {
               </p>
             </div>
             <div className="pt-2 flex justify-center gap-3">
-              <button
+              {/* <button
                 onClick={() => window.print()}
                 className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5"
               >
                 <Printer className="w-4 h-4" />
                 <span>Z-Hisobotni Chop Etish</span>
-              </button>
+              </button> */}
               <button
                 onClick={() => {
                   setIsShiftModalOpen(false);
