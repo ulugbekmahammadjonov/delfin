@@ -87,6 +87,29 @@ class DelfinBotClient:
             },
         )
 
+    async def owner_bind_attendance_topic(
+        self,
+        telegram_id: int,
+        chat_id: int,
+        message_thread_id: int | None = None,
+    ) -> dict[str, Any]:
+        return await self._request(
+            'POST',
+            '/bot/api/owner/attendance-topic/',
+            json={
+                'telegram_id': telegram_id,
+                'chat_id': chat_id,
+                'message_thread_id': message_thread_id,
+            },
+        )
+
+    async def owner_unbind_attendance_topic(self, telegram_id: int) -> dict[str, Any]:
+        return await self._request(
+            'DELETE',
+            '/bot/api/owner/attendance-topic/',
+            json={'telegram_id': telegram_id},
+        )
+
     # Staff
     async def staff_check_in(self, telegram_id: int) -> dict[str, Any]:
         return await self._request('POST', '/bot/api/staff/check-in/', json={'telegram_id': telegram_id})

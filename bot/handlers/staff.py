@@ -7,16 +7,27 @@ from api_client import BotApiError, api
 from keyboards import cancel_kb, fmt_sum, staff_menu_kb
 
 router = Router()
+router.message.filter(F.chat.type == 'private')
 
 
 class BreakForm(StatesGroup):
     entering_reason = State()
 
 
-async def _notify_owners(bot: Bot, owner_ids: list[int], text: str) -> None:
-    for oid in owner_ids or []:
+async def _notify_attendance(bot: Bot, res: dict, text: str) -> None:
+    for oid in res.get('owner_telegram_ids') or []:
         try:
             await bot.send_message(oid, text, parse_mode='HTML')
+        except Exception:
+            pass
+
+    topic = res.get('attendance_topic')
+    if topic and topic.get('chat_id'):
+        kwargs = {'parse_mode': 'HTML'}
+        if topic.get('message_thread_id'):
+            kwargs['message_thread_id'] = int(topic['message_thread_id'])
+        try:
+            await bot.send_message(int(topic['chat_id']), text, **kwargs)
         except Exception:
             pass
 
@@ -36,9 +47,9 @@ async def staff_check_in(message: Message, bot: Bot) -> None:
         reply_markup=staff_menu_kb(is_working=True, is_on_break=False),
         parse_mode='HTML',
     )
-    await _notify_owners(
+    await _notify_attendance(
         bot,
-        res.get('owner_telegram_ids') or [],
+        res,
         f"🟢 <b>{res['employee_name']}</b> ishga keldi ({res['check_in_time']}).",
     )
 
@@ -59,9 +70,9 @@ async def staff_check_out(message: Message, bot: Bot) -> None:
         reply_markup=staff_menu_kb(is_working=False, is_on_break=False),
         parse_mode='HTML',
     )
-    await _notify_owners(
+    await _notify_attendance(
         bot,
-        res.get('owner_telegram_ids') or [],
+        res,
         f"🔴 <b>{res['employee_name']}</b> ishdan ketdi ({res['check_in_time']}–{res['check_out_time']}, "
         f"sof: <b>{res['total_work_hours']} soat</b>).",
     )
@@ -99,9 +110,9 @@ async def staff_break_start_submit(message: Message, state: FSMContext, bot: Bot
         reply_markup=staff_menu_kb(is_working=True, is_on_break=True),
         parse_mode='HTML',
     )
-    await _notify_owners(
+    await _notify_attendance(
         bot,
-        res.get('owner_telegram_ids') or [],
+        res,
         f"☕ <b>{res['employee_name']}</b> tanaffusga chiqdi ({res['start_time']})"
         + (f" — {res['reason']}" if res['reason'] else ''),
     )
@@ -122,9 +133,9 @@ async def staff_break_end(message: Message, bot: Bot) -> None:
         reply_markup=staff_menu_kb(is_working=True, is_on_break=False),
         parse_mode='HTML',
     )
-    await _notify_owners(
+    await _notify_attendance(
         bot,
-        res.get('owner_telegram_ids') or [],
+        res,
         f"▶️ <b>{res['employee_name']}</b> ishga qaytdi ({res['start_time']}–{res['end_time']}, "
         f"{res['duration_minutes']} daq).",
     )

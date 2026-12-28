@@ -7,6 +7,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from api_client import api
 from config import BOT_TOKEN
 from handlers.auth import router as auth_router
+from handlers.group import router as group_router
 from handlers.owner import router as owner_router
 from handlers.staff import router as staff_router
 
@@ -16,6 +17,7 @@ async def main() -> None:
     bot = Bot(token=BOT_TOKEN)
     dp = Dispatcher(storage=MemoryStorage())
 
+    dp.include_router(group_router)
     dp.include_router(auth_router)
     dp.include_router(staff_router)
     dp.include_router(owner_router)

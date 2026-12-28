@@ -7,6 +7,7 @@ from api_client import BotApiError, api
 from keyboards import owner_menu_kb, phone_request_kb, staff_menu_kb
 
 router = Router()
+router.message.filter(F.chat.type == 'private')
 
 
 @router.message(CommandStart())

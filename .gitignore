@@ -26,10 +26,13 @@ dist-ssr
 # Environment & Neon local state
 .env
 .env.local
+**/.env
+**/.env.local
 .neon
 
-# Python / Django Backend
+# Python / Django Backend & Telegram Bot
 backend/venv/
+bot/venv/
 backend/db.sqlite3
 backend/db.sqlite3-journal
 backend/staticfiles/

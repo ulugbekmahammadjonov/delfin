@@ -91,6 +91,26 @@ class BotApiTests(TestCase):
         self.assertEqual(shift.cash_advance, 120000.0)
 
         # Check-in reuses today's advance-only shift
+        # Owner binds forum attendance topic first
+        res_bind = self.api.post(
+            '/bot/api/owner/attendance-topic/',
+            {'telegram_id': 111, 'chat_id': -1001234567890, 'message_thread_id': 42},
+            format='json',
+            **self.headers,
+        )
+        self.assertEqual(res_bind.status_code, 200)
+        self.assertEqual(res_bind.data['data']['chat_id'], -1001234567890)
+        self.assertEqual(res_bind.data['data']['message_thread_id'], 42)
+
+        # Staff cannot bind/unbind topic
+        res_staff_bind = self.api.post(
+            '/bot/api/owner/attendance-topic/',
+            {'telegram_id': 222, 'chat_id': -100123, 'message_thread_id': 1},
+            format='json',
+            **self.headers,
+        )
+        self.assertEqual(res_staff_bind.status_code, 403)
+
         res_in = self.api.post(
             '/bot/api/staff/check-in/',
             {'telegram_id': 222},
@@ -100,6 +120,10 @@ class BotApiTests(TestCase):
         self.assertEqual(res_in.status_code, 200)
         self.assertEqual(res_in.data['data']['shift_id'], shift.id)
         self.assertEqual(res_in.data['data']['owner_telegram_ids'], [111])
+        self.assertEqual(
+            res_in.data['data']['attendance_topic'],
+            {'chat_id': -1001234567890, 'message_thread_id': 42},
+        )
 
         # Start and end break
         res_b1 = self.api.post(
