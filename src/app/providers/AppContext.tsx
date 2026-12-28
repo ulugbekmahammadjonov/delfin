@@ -293,7 +293,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await staffApi.getMembers();
       return Array.isArray(res?.data) ? res.data.map(mapBackendStaffMember) : [];
     },
-    enabled: isAuthenticated && currentTab === 'staff',
+    enabled: isAuthenticated && (currentTab === 'staff' || currentTab === 'settings'),
     staleTime: 2 * 60_000,
   });
 
@@ -1732,12 +1732,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     soundManager.playSuccess();
   };
 
+  const recalculateCurrentMonthShiftsLocal = (
+    nextBonusConfig: StaffBonusConfig,
+    overrideMember?: { id: string; hourlyRate: number }
+  ) => {
+    const currentMonth = new Date().toISOString().slice(0, 7);
+    setStaffShifts((prev) =>
+      prev.map((shift) => {
+        if (!shift.date.startsWith(currentMonth)) return shift;
+        const rate =
+          overrideMember && shift.employeeId === overrideMember.id
+            ? overrideMember.hourlyRate
+            : shift.hourlyRate || defaultStaffHourlyRate;
+        const breakdown = calculateShiftBreakdown(
+          shift.checkInTime,
+          shift.checkOutTime,
+          shift.breakHours,
+          rate,
+          nextBonusConfig
+        );
+        const advance = Math.round(Number(shift.cashAdvance) || 0);
+        return {
+          ...shift,
+          hourlyRate: rate,
+          regularHours: breakdown.regularHours,
+          bonusHours: breakdown.bonusHours,
+          totalWorkHours: breakdown.netHours,
+          bonusHourlyRate: nextBonusConfig.enabled ? nextBonusConfig.bonusHourlyRate : undefined,
+          earnedAmount: breakdown.totalEarned,
+          balance: breakdown.totalEarned - advance,
+        };
+      })
+    );
+  };
+
   // Staff & Payroll Management Methods
   const setDefaultStaffHourlyRate = (rate: number) => {
     setDefaultStaffHourlyRateState(rate);
     saveLocal('staff_hourly_rate', rate);
     if (isAuthenticated) {
-      settingsApi.updatePayroll({ defaultHourlyRate: rate }).catch(() => {});
+      settingsApi
+        .updatePayroll({ defaultHourlyRate: rate })
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: queryKeys.payroll });
+          queryClient.invalidateQueries({ queryKey: queryKeys.staffShifts });
+        })
+        .catch(() => {});
     }
     addLog(`Xodimlarning soatlik stavkasi yangilandi: ${formatSum(rate)} so'm/soat`);
     soundManager.playSuccess();
@@ -1746,10 +1786,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setStaffBonusConfig = (config: StaffBonusConfig) => {
     setStaffBonusConfigState(config);
     saveLocal('staff_bonus_config', config);
+    recalculateCurrentMonthShiftsLocal(config);
     if (isAuthenticated) {
-      settingsApi.updatePayroll({ bonusConfig: config }).catch(() => {});
+      settingsApi
+        .updatePayroll({ bonusConfig: config })
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: queryKeys.payroll });
+          queryClient.invalidateQueries({ queryKey: queryKeys.staffShifts });
+        })
+        .catch(() => {});
     }
-    addLog(`Super Admin tomonidan xodimlarning bonus stavkasi yangilandi (${config.startTime}-${config.endTime}: ${formatSum(config.bonusHourlyRate)} so'm/soat)`);
+    addLog(
+      config.enabled
+        ? `Super Admin tomonidan xodimlarning bonus stavkasi yangilandi (${config.startTime}-${config.endTime}: ${formatSum(config.bonusHourlyRate)} so'm/soat)`
+        : "Super Admin tomonidan xodimlarning tungi bonus stavkasi o'chirildi"
+    );
     soundManager.playSuccess();
   };
 
@@ -1777,8 +1828,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setStaffMembers((prev) =>
       prev.map((m) => (m.id === id ? { ...m, ...updates } : m))
     );
+    if (updates.hourlyRate !== undefined) {
+      recalculateCurrentMonthShiftsLocal(staffBonusConfig, {
+        id,
+        hourlyRate: Number(updates.hourlyRate) || defaultStaffHourlyRate,
+      });
+    }
     if (isAuthenticated && /^\d+$/.test(id)) {
-      staffApi.updateMember(id, updates).catch(() => {});
+      staffApi
+        .updateMember(id, updates)
+        .then(() => {
+          if (updates.hourlyRate !== undefined) {
+            queryClient.invalidateQueries({ queryKey: queryKeys.staffShifts });
+          }
+        })
+        .catch(() => {});
     }
     addLog(`Xodim ma'lumotlari tahrirlandi (ID: ${id})`);
     soundManager.playSuccess();

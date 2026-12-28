@@ -101,12 +101,59 @@ class StaffMemberCreateView(APIView):
         return api_success(data=StaffMemberSerializer(member).data)
 
 
+def recalculate_current_month_shifts(member_id=None, update_hourly_rate=None):
+    """Recalculate shifts in the current month whenever bonus settings or a member's rate change."""
+    current_month = timezone.localdate().strftime('%Y-%m')
+    qs = StaffShift.objects.filter(date__startswith=current_month)
+    if member_id is not None:
+        qs = qs.filter(employee_id=member_id)
+
+    shifts = list(qs)
+    if not shifts:
+        return 0
+
+    for shift in shifts:
+        if update_hourly_rate is not None:
+            shift.hourly_rate = float(update_hourly_rate)
+        calc = calculate_shift_breakdown(
+            shift.check_in_time,
+            shift.check_out_time,
+            float(shift.break_hours or 0),
+            float(shift.hourly_rate or 20000),
+        )
+        shift.regular_hours = calc['regular_hours']
+        shift.bonus_hours = calc['bonus_hours']
+        shift.total_work_hours = calc['total_work_hours']
+        shift.bonus_hourly_rate = calc['bonus_hourly_rate']
+        shift.earned_amount = calc['earned_amount']
+        shift.balance = calc['earned_amount'] - float(shift.cash_advance or 0)
+
+    StaffShift.objects.bulk_update(
+        shifts,
+        [
+            'hourly_rate',
+            'regular_hours',
+            'bonus_hours',
+            'total_work_hours',
+            'bonus_hourly_rate',
+            'earned_amount',
+            'balance',
+        ],
+    )
+    return len(shifts)
+
+
 class StaffMemberUpdateView(APIView):
     def patch(self, request, pk):
         member = get_object_or_404(StaffMember, pk=pk)
+        old_rate = float(member.hourly_rate or 0)
         serializer = StaffMemberSerializer(member, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        with transaction.atomic():
+            member = serializer.save()
+            new_rate = float(member.hourly_rate or 0)
+            if 'hourly_rate' in request.data and new_rate != old_rate:
+                recalculate_current_month_shifts(member_id=member.id, update_hourly_rate=new_rate)
         return api_success(data=serializer.data)
 
 
