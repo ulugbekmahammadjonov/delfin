@@ -4,6 +4,7 @@ import { clientApi, mapBackendClient, queryClient, queryKeys } from '@/shared/ap
 import { Client, Session, PaymentStatus, SessionType } from '@/shared/types';
 import { formatTime24, formatSum, getCurrentDateString, formatDateDDMMYYYY, formatBookingDateRelative } from '@/shared/utils/dateUtils';
 import { FormattedNumberInput } from '@/shared/ui/FormattedNumberInput';
+import { TimeInput24 } from '@/shared/ui/TimeInput24';
 import { EditBookingModal } from '@/features/booking';
 import { SessionDetailModal } from '@/widgets';
 import {
@@ -73,7 +74,7 @@ export default function RegistrationView() {
       if (nameSearchTimerRef.current) window.clearTimeout(nameSearchTimerRef.current);
     };
   }, []);
-  const [guestsCount, setGuestsCount] = useState<string>('1');
+  const [guestsCount, setGuestsCount] = useState<string>('');
   const [isCapacityModalOpen, setIsCapacityModalOpen] = useState<boolean>(false);
   const [editingBooking, setEditingBooking] = useState<Session | null>(null);
   const [visitType, setVisitType] = useState<SessionType>('instant');
@@ -564,7 +565,7 @@ export default function RegistrationView() {
       setIsSuggestionsOpen(false);
       setNotes('');
       setCustomPrice('');
-      setGuestsCount('1');
+      setGuestsCount('');
       setBookingDate(getCurrentDateString());
       setIsCapacityModalOpen(false);
       setIsExclusive(false);
@@ -725,9 +726,44 @@ export default function RegistrationView() {
   const doesSessionBelongToRoom = (s: Session, roomId: string, roomName: string) =>
     s.roomId === roomId || (!s.roomId && s.roomName === roomName);
 
-  const activeAndOvertimeRows = sortedSessions.filter(
-    (s) => s.status === 'active' || s.status === 'overtime'
-  );
+  const getSessionStartMs = (s: Session): number => {
+    if (s.startTime) {
+      const ms = new Date(s.startTime).getTime();
+      if (!isNaN(ms)) return ms;
+    }
+    if (s.bookingDate && /^\d{4}-\d{2}-\d{2}$/.test(s.bookingDate)) {
+      const ms = new Date(`${s.bookingDate}T${s.bookingTime || '00:00'}:00`).getTime();
+      if (!isNaN(ms)) return ms;
+    }
+    return 0;
+  };
+
+  const getSessionHourGroup = (s: Session): { key: string; label: string } => {
+    const ms = getSessionStartMs(s);
+    if (!ms) {
+      return { key: 'unknown', label: 'Vaqti ko‘rsatilmagan' };
+    }
+    const d = new Date(ms);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const dateKey = `${y}-${m}-${day}`;
+    const hourStr = String(d.getHours()).padStart(2, '0');
+    const hourLabel = `${hourStr}:00 – ${hourStr}:59`;
+
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const label =
+      dateKey === todayKey
+        ? hourLabel
+        : `${formatBookingDateRelative(dateKey, s.startTime)} • ${hourLabel}`;
+
+    return { key: `${dateKey}|${hourStr}`, label };
+  };
+
+  const activeAndOvertimeRows = sortedSessions
+    .filter((s) => s.status === 'active' || s.status === 'overtime')
+    .sort((a, b) => getSessionStartMs(a) - getSessionStartMs(b));
   const getBookingSortTime = (s: Session): number => {
     if (s.startTime) {
       const ms = new Date(s.startTime).getTime();
@@ -783,7 +819,7 @@ export default function RegistrationView() {
             <tr>
               <th className="py-3 px-4">Holat</th>
               <th className="py-3 px-4">Mijoz & Telefon</th>
-              <th className="py-3 px-4">Sauna & Soni</th>
+              <th className="py-3 px-4">Soni & Vaqti</th>
               <th className="py-3 px-4">Vaqt / Taymer</th>
               <th className="py-3 px-4 text-right">To'lov</th>
               {showDebtCol && <th className="py-3 px-4 text-right">Qarz</th>}
@@ -798,7 +834,45 @@ export default function RegistrationView() {
                 </td>
               </tr>
             ) : (
-              items.map((session) => {
+              (() => {
+                // Count consecutive run sizes so each hour separator shows exact count in that block
+                const groups: Array<{ key: string; label: string; rows: Session[] }> = [];
+                for (const s of items) {
+                  const g = getSessionHourGroup(s);
+                  const last = groups[groups.length - 1];
+                  if (last && last.key === g.key) {
+                    last.rows.push(s);
+                  } else {
+                    groups.push({ key: g.key, label: g.label, rows: [s] });
+                  }
+                }
+                const colSpan = showDebtCol ? 7 : 6;
+                const hasMultipleGroups = groups.length > 1;
+
+                return groups.map((group, groupIdx) => (
+                  <React.Fragment key={`${group.key}-${groupIdx}`}>
+                    {(hasMultipleGroups || group.rows.length > 0) && (
+                      <tr
+                        className={`bg-slate-100/85 dark:bg-slate-800/75 ${
+                          groupIdx > 0
+                            ? 'border-t-2 border-sky-400/60 dark:border-sky-500/45'
+                            : ''
+                        }`}
+                      >
+                        <td colSpan={colSpan} className="py-1.5 px-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold font-mono text-slate-700 dark:text-slate-200">
+                              <Clock className="w-3.5 h-3.5 text-sky-500" />
+                              <span>{group.label}</span>
+                            </span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              {group.rows.length} ta seans
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    {group.rows.map((session) => {
                 const timer = getTimerDetails(session);
                 const isOvertime = session.status === 'overtime';
                 const isActive = session.status === 'active';
@@ -863,50 +937,47 @@ export default function RegistrationView() {
 
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-slate-900 dark:text-white">
+                        <span className="text-sm font-extrabold text-slate-900 dark:text-white">
                           {session.clientName}
                         </span>
                         {session.isExclusive && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-500 text-white">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-500 text-white">
                             BAND
                           </span>
                         )}
                         {session.isBonus && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-purple-600 text-white">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-purple-600 text-white">
                             9-Bonus
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      <div className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-300 mt-0.5">
                         {session.phone}
                       </div>
                       {clientDebt > 0 && (
-                        <div className="text-[11px] font-mono font-extrabold text-rose-600 dark:text-rose-400 mt-0.5">
+                        <div className="text-xs font-mono font-extrabold text-rose-600 dark:text-rose-400 mt-0.5">
                           Qarz: {formatSum(clientDebt)}
                         </div>
                       )}
                       {session.notes && (
-                        <div className="text-[10px] text-slate-400 truncate max-w-[200px]">
+                        <div className="text-xs text-slate-400 truncate max-w-[220px]">
                           {session.notes}
                         </div>
                       )}
                     </td>
 
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <div className="font-semibold text-slate-800 dark:text-slate-200">
-                        {session.roomName}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="text-sm font-bold text-slate-900 dark:text-white">
                         {session.guestsCount} kishi • {session.durationHours} soat
                       </div>
                     </td>
 
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <div className={`font-mono text-xs ${timer.statusClass}`}>
+                      <div className={`font-mono text-sm ${timer.statusClass}`}>
                         {timer.label}
                       </div>
                       {session.startTime && (
-                        <div className="text-[10px] text-slate-400 font-mono">
+                        <div className="text-xs text-slate-500 dark:text-slate-300 font-mono font-semibold mt-0.5">
                           {formatTime24(session.startTime)}
                           {session.endTime ? ` — ${formatTime24(session.endTime)}` : ''}
                         </div>
@@ -1131,7 +1202,10 @@ export default function RegistrationView() {
                     </td>
                   </tr>
                 );
-              })
+                    })}
+                  </React.Fragment>
+                ));
+              })()
             )}
           </tbody>
         </table>
@@ -1161,9 +1235,6 @@ export default function RegistrationView() {
                   <h2 className="font-extrabold text-sm md:text-base text-slate-900 dark:text-white truncate">
                     Tezkor Qabul Formasi
                   </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    Yangi seans boshlash yoki oldindan bron qilish
-                  </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -1386,9 +1457,13 @@ export default function RegistrationView() {
                       value={guestsCount}
                       onChange={(e) => setGuestsCount(e.target.value.replace(/\D/g, ''))}
                       onBlur={() => {
+                        if (!guestsCount.trim()) return;
                         const n = parseInt(guestsCount, 10);
-                        setGuestsCount(!n || n < 1 ? '1' : String(Math.min(100, n)));
+                        if (!n || n < 1) setGuestsCount('');
+                        else setGuestsCount(String(Math.min(100, n)));
                       }}
+                      placeholder="Sonini kiriting"
+                      required
                       className="w-full pl-3 pr-12 py-2 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 pointer-events-none">
@@ -1486,13 +1561,11 @@ export default function RegistrationView() {
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 block mb-0.5">Kelish soati (24-soatlik)</span>
-                    <input
-                      type="text"
+                    <TimeInput24
                       value={bookingTime}
-                      onChange={(e) => setBookingTime(e.target.value)}
+                      onChange={setBookingTime}
                       placeholder="14:30"
-                      maxLength={5}
-                      className="w-full text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono font-bold"
+                      className="text-xs p-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
                     />
                   </div>
                 </div>
@@ -1528,12 +1601,6 @@ export default function RegistrationView() {
                         </span>
                       )}
                     </div>
-                    {isExclusive && selectedRoom && (
-                      <div className="mt-2 text-[11px] font-bold text-amber-800 dark:text-amber-200 bg-amber-100/80 dark:bg-amber-900/40 p-2 rounded-lg flex items-center justify-between border border-amber-300/60 dark:border-amber-700/60">
-                        <span>Keladigan mehmonlar: {guestsCount} kishi</span>
-                        <span className="text-amber-700 dark:text-amber-300">Hisob: {selectedRoom.capacity} kishilik to'liq narx</span>
-                      </div>
-                    )}
                   </div>
                 </label>
               </div>
@@ -1587,16 +1654,6 @@ export default function RegistrationView() {
                 <span className="font-mono text-emerald-600 dark:text-emerald-400">
                   -{formatSum(bonusDiscountAmount)} UZS
                 </span>
-              </div>
-            )}
-
-            {visitType === 'booking' && isExclusive && selectedRoom && (
-              <div className="flex justify-between items-center text-xs text-amber-700 dark:text-amber-300 font-bold bg-amber-50 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-300/60 dark:border-amber-700/60">
-                <span className="flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-amber-500" />
-                  <span>To'liq sauna hisobi ({selectedRoom.capacity} kishilik):</span>
-                </span>
-                <span className="font-mono">{formatSum(baseTariffPrice)} UZS</span>
               </div>
             )}
 

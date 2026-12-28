@@ -3,6 +3,10 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    font-size: 17.5px;
+  }
+
   body {
     @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased font-sans transition-colors duration-200;
   }
@@ -49,4 +53,21 @@
 
 .animate-overtime-glow {
   animation: overtime-border 1.5s ease-in-out infinite;
+}
+
+/* Global slight scale-up for hardcoded small pixel text classes */
+.text-\[8px\] {
+  font-size: 10px;
+}
+
+.text-\[9px\] {
+  font-size: 11px;
+}
+
+.text-\[10px\] {
+  font-size: 12px;
+}
+
+.text-\[11px\] {
+  font-size: 12.5px;
 }
