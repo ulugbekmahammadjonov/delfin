@@ -2,6 +2,7 @@ import html
 import json
 import logging
 import threading
+import urllib.error
 import urllib.request
 from django.conf import settings
 from settings_app.models import StaffPayrollSettings
@@ -9,16 +10,13 @@ from settings_app.models import StaffPayrollSettings
 logger = logging.getLogger(__name__)
 
 
-def _post_telegram_message(token: str, chat_id: int, message_thread_id: int | None, text: str) -> None:
-    url = f'https://api.telegram.org/bot{token}/sendMessage'
-    payload = {
-        'chat_id': int(chat_id),
-        'text': text,
-        'parse_mode': 'HTML',
-    }
-    if message_thread_id:
-        payload['message_thread_id'] = int(message_thread_id)
+def call_telegram(method: str, payload: dict, timeout: int = 8) -> dict | None:
+    token = (getattr(settings, 'BOT_TOKEN', '') or '').strip()
+    if not token:
+        logger.warning('Telegram call skipped (%s): BOT_TOKEN is empty', method)
+        return None
 
+    url = f'https://api.telegram.org/bot{token}/{method}'
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode('utf-8'),
@@ -26,10 +24,90 @@ def _post_telegram_message(token: str, chat_id: int, message_thread_id: int | No
         method='POST',
     )
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            resp.read()
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode('utf-8'))
+    except urllib.error.HTTPError as exc:
+        body = ''
+        try:
+            body = exc.read().decode('utf-8', errors='replace')
+        except Exception:
+            pass
+        logger.warning('Telegram %s HTTP %s: %s', method, exc.code, body[:300])
+        return None
     except Exception as exc:
-        logger.warning('Telegram group notification failed: %s', exc)
+        logger.warning('Telegram %s failed: %s', method, exc)
+        return None
+
+
+def send_message(
+    chat_id: int,
+    text: str,
+    reply_markup: dict | None = None,
+    message_thread_id: int | None = None,
+    reply_to_message_id: int | None = None,
+    parse_mode: str = 'HTML',
+) -> dict | None:
+    payload: dict = {
+        'chat_id': int(chat_id),
+        'text': text,
+        'parse_mode': parse_mode,
+    }
+    if reply_markup is not None:
+        payload['reply_markup'] = reply_markup
+    if message_thread_id:
+        payload['message_thread_id'] = int(message_thread_id)
+    if reply_to_message_id:
+        payload['reply_to_message_id'] = int(reply_to_message_id)
+    return call_telegram('sendMessage', payload)
+
+
+def edit_message_text(
+    chat_id: int,
+    message_id: int,
+    text: str,
+    reply_markup: dict | None = None,
+    parse_mode: str = 'HTML',
+) -> dict | None:
+    payload: dict = {
+        'chat_id': int(chat_id),
+        'message_id': int(message_id),
+        'text': text,
+        'parse_mode': parse_mode,
+    }
+    if reply_markup is not None:
+        payload['reply_markup'] = reply_markup
+    return call_telegram('editMessageText', payload)
+
+
+def answer_callback_query(
+    callback_query_id: str,
+    text: str = '',
+    show_alert: bool = False,
+) -> dict | None:
+    payload: dict = {'callback_query_id': callback_query_id}
+    if text:
+        payload['text'] = text
+    if show_alert:
+        payload['show_alert'] = True
+    return call_telegram('answerCallbackQuery', payload)
+
+
+def send_message_async(
+    chat_id: int,
+    text: str,
+    reply_markup: dict | None = None,
+    message_thread_id: int | None = None,
+) -> None:
+    threading.Thread(
+        target=send_message,
+        kwargs={
+            'chat_id': chat_id,
+            'text': text,
+            'reply_markup': reply_markup,
+            'message_thread_id': message_thread_id,
+        },
+        daemon=True,
+    ).start()
 
 
 def send_attendance_group_notification(text: str) -> bool:
@@ -43,13 +121,11 @@ def send_attendance_group_notification(text: str) -> bool:
     if not chat_id:
         return False
 
-    thread_id = payroll.telegram_attendance_thread_id
-    t = threading.Thread(
-        target=_post_telegram_message,
-        args=(token, int(chat_id), thread_id, text),
-        daemon=True,
+    send_message_async(
+        chat_id=int(chat_id),
+        text=text,
+        message_thread_id=payroll.telegram_attendance_thread_id,
     )
-    t.start()
     return True
 
 
