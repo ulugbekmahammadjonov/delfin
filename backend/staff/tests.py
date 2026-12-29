@@ -234,3 +234,53 @@ class StaffMemberApiTests(TestCase):
         self.assertEqual(cur_shift.earned_amount, 100000.0)
         self.assertEqual(cur_shift.balance, 90000.0)
         self.assertEqual(prev_shift.earned_amount, 80000.0)
+
+    def test_web_shift_sends_group_only_telegram_notification(self):
+        from unittest.mock import patch
+
+        member = StaffMember.objects.create(name='TG Xodim', role='', phone='+998901113355', hourly_rate=20000)
+
+        with patch('bot_api.telegram_notify.send_attendance_group_notification') as mock_send:
+            # Check-in only from web -> notifies group
+            res_in = self.api.post(
+                '/staff/shifts/create/',
+                {
+                    'employee': member.id,
+                    'date': '2026-12-29',
+                    'check_in_time': '08:00',
+                    'check_out_time': '',
+                    'break_hours': 0,
+                    'cash_advance': 0,
+                    'sync_to_cashier': False,
+                },
+                format='json',
+            )
+            self.assertEqual(res_in.status_code, 200)
+            self.assertEqual(mock_send.call_count, 1)
+            self.assertIn('ishga keldi', mock_send.call_args[0][0])
+            self.assertNotIn('so\'m', mock_send.call_args[0][0])
+
+            # Updating only cash_advance -> does NOT notify group
+            shift_id = res_in.data['data']['id']
+            self.api.patch(f'/staff/shifts/{shift_id}/update/', {'cash_advance': 50000}, format='json')
+            self.assertEqual(mock_send.call_count, 1)
+
+            # Adding check_out_time -> notifies group
+            self.api.patch(f'/staff/shifts/{shift_id}/update/', {'check_out_time': '16:00'}, format='json')
+            self.assertEqual(mock_send.call_count, 2)
+            self.assertIn('ishdan ketdi', mock_send.call_args[0][0])
+
+            # Advance-only shift (no check-in) -> does NOT notify group
+            self.api.post(
+                '/staff/shifts/create/',
+                {
+                    'employee': member.id,
+                    'date': '2026-12-30',
+                    'check_in_time': '',
+                    'check_out_time': '',
+                    'cash_advance': 100000,
+                    'sync_to_cashier': False,
+                },
+                format='json',
+            )
+            self.assertEqual(mock_send.call_count, 2)

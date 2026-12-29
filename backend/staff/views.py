@@ -258,12 +258,24 @@ class StaffShiftCreateView(APIView):
                     time_str=timezone.localtime(timezone.now()).strftime('%H:%M'),
                 )
 
+        from bot_api.telegram_notify import (
+            format_web_shift_created_message,
+            send_attendance_group_notification,
+        )
+        msg = format_web_shift_created_message(shift)
+        if msg:
+            send_attendance_group_notification(msg)
+
         return api_success(data=StaffShiftSerializer(shift).data)
 
 
 class StaffShiftUpdateView(APIView):
     def patch(self, request, pk):
         shift = get_object_or_404(StaffShift, pk=pk)
+        old_check_in = (shift.check_in_time or '').strip()
+        old_check_out = (shift.check_out_time or '').strip()
+        old_break_hours = float(shift.break_hours or 0)
+        old_break_reason = (shift.break_reason or '').strip()
         data = request.data
         check_in = (data.get('check_in_time', shift.check_in_time) or '').strip()
         check_out = (data.get('check_out_time', shift.check_out_time) or '').strip()
@@ -290,6 +302,20 @@ class StaffShiftUpdateView(APIView):
             shift.debt_amount = max(0.0, advance - calc['earned_amount'])
             shift.save()
             sync_member_debt([shift.employee_id])
+
+        from bot_api.telegram_notify import (
+            format_web_shift_updated_message,
+            send_attendance_group_notification,
+        )
+        msg = format_web_shift_updated_message(
+            shift,
+            old_check_in=old_check_in,
+            old_check_out=old_check_out,
+            old_break_hours=old_break_hours,
+            old_break_reason=old_break_reason,
+        )
+        if msg:
+            send_attendance_group_notification(msg)
 
         return api_success(data=StaffShiftSerializer(shift).data)
 

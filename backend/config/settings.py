@@ -188,5 +188,6 @@ SPECTACULAR_SETTINGS = {
     'SERVE_INCLUDE_SCHEMA': False,
 }
 
-# Telegram Bot internal API secret (set in .env)
+# Telegram Bot internal API secret & optional token for group attendance notifications
 BOT_API_SECRET = os.environ.get('BOT_API_SECRET', '').strip()
+BOT_TOKEN = os.environ.get('BOT_TOKEN', '').strip()
